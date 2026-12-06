@@ -1,0 +1,13 @@
+splitting:
+  train_size: 0.7
+  test_size: 0.3
+  random_state: 42
+
+normalization:
+  lemmatizer: wordnet  # opzioni: wordnet, none
+
+featurization:
+  tfidf_max_features: 5000
+
+models:
+  - logistic_regression

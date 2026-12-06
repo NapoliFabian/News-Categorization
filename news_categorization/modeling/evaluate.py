@@ -3,8 +3,12 @@ import json
 import pickle
 from pathlib import Path
 
+import dagshub
 import matplotlib.pyplot as plt
+import mlflow
+from mlflow.tracking import MlflowClient
 import numpy as np
+import yaml
 from scipy import sparse
 from sklearn.metrics import (
     accuracy_score,
@@ -19,6 +23,23 @@ def get_default_repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
+def load_yaml_params(params_path: Path) -> dict:
+    """Load parameters from params.yaml if present."""
+    if params_path.exists():
+        with open(params_path, "r", encoding="utf-8") as f:
+            return yaml.safe_load(f) or {}
+    return {}
+
+
+def load_model_metadata(model_path: Path) -> dict:
+    """Load training metadata JSON alongside the model file if available."""
+    meta_path = model_path.parent / f"{model_path.stem}_metadata.json"
+    if meta_path.exists():
+        with open(meta_path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return {}
+
+
 def infer_features_dir(model_path: Path, repo_root: Path) -> Path:
     """Infer processed feature directory from model filename if not explicitly provided."""
     stem = model_path.stem
@@ -28,6 +49,62 @@ def infer_features_dir(model_path: Path, repo_root: Path) -> Path:
         if candidate.exists():
             return candidate
     return repo_root / "data" / "processed" / "TFIDF_5000"
+
+
+def resolve_experiment_context(
+    model_path: Path,
+    features_dir: Path,
+    metadata: dict,
+    params: dict,
+    lemmatizer_arg: str | None,
+) -> tuple[str, str, str, str]:
+    """Resolve model_type, tfidf_dim, lemmatizer, and MLflow experiment name."""
+    model_type = metadata.get("model_type")
+    if not model_type:
+        stem = model_path.stem
+        model_type = stem.split("_TFIDF_", maxsplit=1)[0] if "_TFIDF_" in stem else stem
+    model_type = str(model_type).strip().lower()
+
+    tfidf_dim = metadata.get("tfidf_dimension")
+    if not tfidf_dim:
+        feat_name = features_dir.name
+        if "_" in feat_name and feat_name.split("_")[-1].isdigit():
+            tfidf_dim = feat_name.split("_")[-1]
+        elif "tfidf_max_features" in params.get("featurization", {}):
+            tfidf_dim = str(params["featurization"]["tfidf_max_features"])
+        else:
+            tfidf_dim = feat_name
+    tfidf_dim = str(tfidf_dim)
+
+    if lemmatizer_arg:
+        lemmatizer = lemmatizer_arg.strip().lower()
+    elif metadata.get("lemmatizer"):
+        lemmatizer = str(metadata["lemmatizer"]).strip().lower()
+    elif params.get("normalization", {}).get("lemmatizer"):
+        lemmatizer = str(params["normalization"]["lemmatizer"]).strip().lower()
+    else:
+        lemmatizer = "wordnet"
+
+    experiment_name = f"experiment_{model_type}_tfidf_{tfidf_dim}_lemma:{lemmatizer}"
+    return model_type, tfidf_dim, lemmatizer, experiment_name
+
+
+def find_latest_train_run_id(experiment_name: str, train_run_name: str) -> str | None:
+    """Find the most recent MLflow run ID matching train_run_name inside experiment_name."""
+    client = MlflowClient()
+    experiment = client.get_experiment_by_name(experiment_name)
+    if experiment is None:
+        return None
+
+    runs = client.search_runs(
+        experiment_ids=[experiment.experiment_id],
+        filter_string=f'tags.mlflow.runName = "{train_run_name}"',
+        order_by=["attribute.start_time DESC"],
+        max_results=1,
+    )
+    if runs:
+        return runs[0].info.run_id
+    return None
 
 
 def compute_level_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float]:
@@ -146,6 +223,44 @@ def save_confusion_matrix_plot(
     plt.close(fig)
 
 
+def log_evaluation_to_mlflow(
+    metrics: dict,
+    model_report_dir: Path,
+    experiment_name: str,
+    model_type: str,
+    tfidf_dim: str,
+    lemmatizer: str,
+    attach_to_train_run: bool = True,
+) -> None:
+    """Log evaluation metrics and artifacts to the training experiment on DagsHub/MLflow."""
+    dagshub.init(repo_owner="NapoliFabian", repo_name="News-Categorization", mlflow=True)
+    mlflow.set_experiment(experiment_name)
+
+    train_run_name = f"train_{model_type}_TFIDF_{tfidf_dim}_{lemmatizer}"
+    target_run_id = find_latest_train_run_id(experiment_name, train_run_name) if attach_to_train_run else None
+
+    if target_run_id:
+        print(f"Attaching evaluation results to training run '{target_run_id}' in '{experiment_name}'...")
+        run_ctx = mlflow.start_run(run_id=target_run_id)
+    else:
+        eval_run_name = f"eval_{model_path_stem if (model_path_stem := metrics['model_name']) else model_type}_{lemmatizer}"
+        print(f"Starting new evaluation run '{eval_run_name}' in '{experiment_name}'...")
+        run_ctx = mlflow.start_run(run_name=eval_run_name)
+
+    with run_ctx:
+        mlflow.log_params(
+            {
+                "eval_model_name": metrics["model_name"],
+                "n_test_samples": metrics["n_test_samples"],
+            }
+        )
+        for section in ["category_level_1", "category_level_2", "joint_exact"]:
+            for metric_name, val in metrics.get(section, {}).items():
+                mlflow.log_metric(f"eval.{section}.{metric_name}", float(val))
+
+        mlflow.log_artifacts(str(model_report_dir), artifact_path="evaluation_report")
+
+
 def run_evaluation(
     model_path: Path,
     x_test_path: Path,
@@ -153,11 +268,28 @@ def run_evaluation(
     y_test_l2_path: Path,
     reports_root: Path,
     mappings_path: Path | None = None,
+    lemmatizer_arg: str | None = None,
+    params_path: Path | None = None,
+    attach_to_train_run: bool = True,
 ) -> Path:
-    """Evaluate trained multi-output model on test set and save JSON metrics and plots."""
+    """Evaluate trained multi-output model on test set, save JSON/plots, and log to MLflow."""
     for req_path in [model_path, x_test_path, y_test_l1_path, y_test_l2_path]:
         if not req_path.exists():
             raise FileNotFoundError(f"Required input file not found: {req_path}")
+
+    repo_root = get_default_repo_root()
+    effective_params_path = params_path or (repo_root / "params.yaml")
+    params = load_yaml_params(effective_params_path)
+    metadata = load_model_metadata(model_path)
+    features_dir = x_test_path.parent
+
+    model_type, tfidf_dim, lemmatizer, experiment_name = resolve_experiment_context(
+        model_path=model_path,
+        features_dir=features_dir,
+        metadata=metadata,
+        params=params,
+        lemmatizer_arg=lemmatizer_arg,
+    )
 
     print(f"Loading trained model from: {model_path}")
     with open(model_path, "rb") as f:
@@ -182,6 +314,9 @@ def run_evaluation(
     metrics = {
         "model_name": model_path.stem,
         "model_path": str(model_path),
+        "experiment_name": experiment_name,
+        "lemmatizer": lemmatizer,
+        "tfidf_dimension": tfidf_dim,
         "n_test_samples": int(x_test.shape[0]),
         "category_level_1": compute_level_metrics(y_test_l1, y_pred_l1),
         "category_level_2": compute_level_metrics(y_test_l2, y_pred_l2),
@@ -214,6 +349,16 @@ def run_evaluation(
         max_classes=20,
     )
 
+    log_evaluation_to_mlflow(
+        metrics=metrics,
+        model_report_dir=model_report_dir,
+        experiment_name=experiment_name,
+        model_type=model_type,
+        tfidf_dim=tfidf_dim,
+        lemmatizer=lemmatizer,
+        attach_to_train_run=attach_to_train_run,
+    )
+
     print("=== Evaluation Results ===")
     print(
         f"Level 1 -> Acc: {metrics['category_level_1']['accuracy']:.4f} | "
@@ -241,7 +386,7 @@ def parse_args() -> argparse.Namespace:
     default_model = repo_root / "models" / "logistic_regression_TFIDF_5000.pkl"
 
     parser = argparse.ArgumentParser(
-        description="Evaluate a trained multi-output model on test data and save JSON metrics and plots."
+        description="Evaluate a trained multi-output model on test data, save JSON/plots, and log to MLflow."
     )
     parser.add_argument(
         "--model-path",
@@ -279,6 +424,23 @@ def parse_args() -> argparse.Namespace:
         default=repo_root / "reports",
         help="Root directory for evaluation reports (default: <root>/reports).",
     )
+    parser.add_argument(
+        "--lemmatizer",
+        type=str,
+        default=None,
+        help="Optional lemmatizer override for experiment naming.",
+    )
+    parser.add_argument(
+        "--params-file",
+        type=Path,
+        default=repo_root / "params.yaml",
+        help="Optional path to params.yaml.",
+    )
+    parser.add_argument(
+        "--no-attach-train-run",
+        action="store_true",
+        help="Create a separate evaluation run instead of attaching metrics/artifacts to the training run.",
+    )
     return parser.parse_args()
 
 
@@ -299,4 +461,7 @@ if __name__ == "__main__":
         y_test_l2_path=y_test_l2_path,
         reports_root=args.reports_dir,
         mappings_path=mappings_path if mappings_path.exists() else None,
+        lemmatizer_arg=args.lemmatizer,
+        params_path=args.params_file,
+        attach_to_train_run=not args.no_attach_train_run,
     )

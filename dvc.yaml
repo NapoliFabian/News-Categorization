@@ -1,69 +1,88 @@
 stages:
-
   splitting:
     cmd: >-
       python news_categorization/data/split.py
       --input-csv data/raw/MN-DS-news-classification.csv
-      --train-size 0.7
-      --test-size 0.3
+      --train-size ${splitting.train_size}
+      --test-size ${splitting.test_size}
+      --random-state ${splitting.random_state}
       --output-dir data/interim
     deps:
       - news_categorization/data/split.py
       - data/raw/MN-DS-news-classification.csv
+    params:
+      - splitting.train_size
+      - splitting.test_size
+      - splitting.random_state
     outs:
       - data/interim/train.csv
       - data/interim/test.csv
 
   normalization:
     cmd: >-
-        python news_categorization/data/normalization.py
-        --train-input data/interim/train.csv
-        --test-input data/interim/test.csv
-        --lemmatizer wordnet
-        --output-dir data/interim/normalization
+      python news_categorization/data/normalization.py
+      --train-input data/interim/train.csv
+      --test-input data/interim/test.csv
+      --lemmatizer ${normalization.lemmatizer}
+      --output-dir data/interim/normalization
     deps:
-        - news_categorization/data/normalization.py
-        - data/interim/train.csv
-        - data/interim/test.csv
+      - news_categorization/data/normalization.py
+      - data/interim/train.csv
+      - data/interim/test.csv
+    params:
+      - normalization.lemmatizer
     outs:
-        - data/interim/normalization/train.csv
-        - data/interim/normalization/test.csv
+      - data/interim/normalization/train.csv
+      - data/interim/normalization/test.csv
 
   featurization:
-      cmd: >-
-        python news_categorization/data/featurization.py
-        --train-input data/interim/normalization/train.csv
-        --test-input data/interim/normalization/test.csv
-        --max-features 5000
-        --output-dir data/processed
-      deps:
-        - news_categorization/data/featurization.py
-        - data/interim/normalization/train.csv
-        - data/interim/normalization/test.csv
-      outs:
-        - data/processed/TFIDF_5000
+    cmd: >-
+      python news_categorization/data/featurization.py
+      --train-input data/interim/normalization/train.csv
+      --test-input data/interim/normalization/test.csv
+      --max-features ${featurization.tfidf_max_features}
+      --output-dir data/processed
+    deps:
+      - news_categorization/data/featurization.py
+      - data/interim/normalization/train.csv
+      - data/interim/normalization/test.csv
+    params:
+      - featurization.tfidf_max_features
+    outs:
+      - data/processed/TFIDF_${featurization.tfidf_max_features}
+
   training:
+    foreach: ${models}
+    do:
       cmd: >-
         python news_categorization/modeling/train.py
-        --model-type logistic_regression
-        --features-dir data/processed/TFIDF_5000
+        --model-type ${item}
+        --features-dir data/processed/TFIDF_${featurization.tfidf_max_features}
         --models-dir models
       deps:
         - news_categorization/modeling/train.py
-        - data/processed/TFIDF_5000
+        - data/processed/TFIDF_${featurization.tfidf_max_features}
+      params:
+        - featurization.tfidf_max_features
+        - models
       outs:
-        - models/logistic_regression_TFIDF_5000.pkl
-        - models/logistic_regression_TFIDF_5000_metadata.json
+        - models/${item}_TFIDF_${featurization.tfidf_max_features}.pkl
+        - models/${item}_TFIDF_${featurization.tfidf_max_features}_metadata.json
 
   evaluation:
+    foreach: ${models}
+    do:
       cmd: >-
         python news_categorization/modeling/evaluate.py
-        --model-path models/logistic_regression_TFIDF_5000.pkl
-        --features-dir data/processed/TFIDF_5000
+        --model-path models/${item}_TFIDF_${featurization.tfidf_max_features}.pkl
+        --features-dir data/processed/TFIDF_${featurization.tfidf_max_features}
         --reports-dir reports
       deps:
         - news_categorization/modeling/evaluate.py
-        - models/logistic_regression_TFIDF_5000.pkl
-        - data/processed/TFIDF_5000
+        - models/${item}_TFIDF_${featurization.tfidf_max_features}.pkl
+        - data/processed/TFIDF_${featurization.tfidf_max_features}
+      params:
+        - featurization.tfidf_max_features
+        - models
       outs:
-        - reports/logistic_regression_TFIDF_5000
+        - reports/${item}_TFIDF_${featurization.tfidf_max_features}
