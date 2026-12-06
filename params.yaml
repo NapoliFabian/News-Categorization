@@ -11,3 +11,10 @@ featurization:
 
 models:
   - logistic_regression
+  - random_forest
+
+training:
+  max_iter: 1000
+  n_estimators: 100
+  n_jobs: -1
+  random_state: 42

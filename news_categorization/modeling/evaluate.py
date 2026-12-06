@@ -55,8 +55,7 @@ def resolve_experiment_context(
     model_path: Path,
     features_dir: Path,
     metadata: dict,
-    params: dict,
-    lemmatizer_arg: str | None,
+    config: dict,
 ) -> tuple[str, str, str, str]:
     """Resolve model_type, tfidf_dim, lemmatizer, and MLflow experiment name."""
     model_type = metadata.get("model_type")
@@ -70,18 +69,19 @@ def resolve_experiment_context(
         feat_name = features_dir.name
         if "_" in feat_name and feat_name.split("_")[-1].isdigit():
             tfidf_dim = feat_name.split("_")[-1]
-        elif "tfidf_max_features" in params.get("featurization", {}):
-            tfidf_dim = str(params["featurization"]["tfidf_max_features"])
+        elif "tfidf_max_features" in config.get("featurization", {}):
+            tfidf_dim = str(config["featurization"]["tfidf_max_features"])
         else:
             tfidf_dim = feat_name
     tfidf_dim = str(tfidf_dim)
 
-    if lemmatizer_arg:
-        lemmatizer = lemmatizer_arg.strip().lower()
+    eval_cfg = config.get("evaluation", {})
+    if eval_cfg.get("lemmatizer"):
+        lemmatizer = str(eval_cfg["lemmatizer"]).strip().lower()
     elif metadata.get("lemmatizer"):
         lemmatizer = str(metadata["lemmatizer"]).strip().lower()
-    elif params.get("normalization", {}).get("lemmatizer"):
-        lemmatizer = str(params["normalization"]["lemmatizer"]).strip().lower()
+    elif config.get("normalization", {}).get("lemmatizer"):
+        lemmatizer = str(config["normalization"]["lemmatizer"]).strip().lower()
     else:
         lemmatizer = "wordnet"
 
@@ -91,19 +91,22 @@ def resolve_experiment_context(
 
 def find_latest_train_run_id(experiment_name: str, train_run_name: str) -> str | None:
     """Find the most recent MLflow run ID matching train_run_name inside experiment_name."""
-    client = MlflowClient()
-    experiment = client.get_experiment_by_name(experiment_name)
-    if experiment is None:
-        return None
+    try:
+        client = MlflowClient()
+        experiment = client.get_experiment_by_name(experiment_name)
+        if experiment is None:
+            return None
 
-    runs = client.search_runs(
-        experiment_ids=[experiment.experiment_id],
-        filter_string=f'tags.mlflow.runName = "{train_run_name}"',
-        order_by=["attribute.start_time DESC"],
-        max_results=1,
-    )
-    if runs:
-        return runs[0].info.run_id
+        runs = client.search_runs(
+            experiment_ids=[experiment.experiment_id],
+            filter_string=f'tags.mlflow.runName = "{train_run_name}"',
+            order_by=["attribute.start_time DESC"],
+            max_results=1,
+        )
+        if runs:
+            return runs[0].info.run_id
+    except Exception as exc:
+        print(f"Warning: could not look up existing training run ({exc}). Creating new eval run.")
     return None
 
 
@@ -122,7 +125,6 @@ def compute_joint_exact_metrics(y_true_multi: np.ndarray, y_pred_multi: np.ndarr
     """Compute exact match accuracy, recall, and F1 across both output levels jointly."""
     exact_acc = float(np.mean(np.all(y_true_multi == y_pred_multi, axis=1)))
 
-    # Encode joint (level_1, level_2) pairs into string keys to compute joint recall and F1
     true_pairs = np.array([f"{r[0]}_{r[1]}" for r in y_true_multi])
     pred_pairs = np.array([f"{r[0]}_{r[1]}" for r in y_pred_multi])
 
@@ -195,15 +197,16 @@ def save_confusion_matrix_plot(
     title: str,
     max_classes: int | None = None,
 ) -> None:
-    """Save a confusion matrix heatmap (optionally restricted to most frequent classes)."""
-    labels = np.unique(np.concatenate([y_true, y_pred]))
-    if max_classes is not None and len(labels) > max_classes:
-        counts = np.bincount(y_true.astype(int))
-        top_indices = np.argsort(counts)[::-1][:max_classes]
-        mask = np.isin(y_true, top_indices) & np.isin(y_pred, top_indices)
+    """Save a confusion matrix heatmap (optionally restricted to most frequent true classes)."""
+    unique_true, counts_true = np.unique(y_true, return_counts=True)
+    if max_classes is not None and len(unique_true) > max_classes:
+        top_order = np.argsort(counts_true)[::-1][:max_classes]
+        labels = np.sort(unique_true[top_order])
+        mask = np.isin(y_true, labels) & np.isin(y_pred, labels)
         y_true = y_true[mask]
         y_pred = y_pred[mask]
-        labels = np.sort(top_indices)
+    else:
+        labels = np.sort(np.unique(np.concatenate([y_true, y_pred])))
 
     cm = confusion_matrix(y_true, y_pred, labels=labels)
     fig, ax = plt.subplots(figsize=(8, 7))
@@ -243,7 +246,7 @@ def log_evaluation_to_mlflow(
         print(f"Attaching evaluation results to training run '{target_run_id}' in '{experiment_name}'...")
         run_ctx = mlflow.start_run(run_id=target_run_id)
     else:
-        eval_run_name = f"eval_{model_path_stem if (model_path_stem := metrics['model_name']) else model_type}_{lemmatizer}"
+        eval_run_name = f"eval_{metrics['model_name']}_{lemmatizer}"
         print(f"Starting new evaluation run '{eval_run_name}' in '{experiment_name}'...")
         run_ctx = mlflow.start_run(run_name=eval_run_name)
 
@@ -263,32 +266,30 @@ def log_evaluation_to_mlflow(
 
 def run_evaluation(
     model_path: Path,
-    x_test_path: Path,
-    y_test_l1_path: Path,
-    y_test_l2_path: Path,
+    features_dir: Path,
     reports_root: Path,
-    mappings_path: Path | None = None,
-    lemmatizer_arg: str | None = None,
+    config: dict | None = None,
     params_path: Path | None = None,
-    attach_to_train_run: bool = True,
 ) -> Path:
     """Evaluate trained multi-output model on test set, save JSON/plots, and log to MLflow."""
+    x_test_path = features_dir / "x_test.npz"
+    y_test_l1_path = features_dir / "y_test_l1.npy"
+    y_test_l2_path = features_dir / "y_test_l2.npy"
+    mappings_path = features_dir / "label_mappings.json"
+
     for req_path in [model_path, x_test_path, y_test_l1_path, y_test_l2_path]:
         if not req_path.exists():
             raise FileNotFoundError(f"Required input file not found: {req_path}")
 
-    repo_root = get_default_repo_root()
-    effective_params_path = params_path or (repo_root / "params.yaml")
-    params = load_yaml_params(effective_params_path)
+    default_params_path = params_path or (get_default_repo_root() / "params.yaml")
+    loaded_config = config if config is not None else load_yaml_params(default_params_path)
     metadata = load_model_metadata(model_path)
-    features_dir = x_test_path.parent
 
     model_type, tfidf_dim, lemmatizer, experiment_name = resolve_experiment_context(
         model_path=model_path,
         features_dir=features_dir,
         metadata=metadata,
-        params=params,
-        lemmatizer_arg=lemmatizer_arg,
+        config=loaded_config,
     )
 
     print(f"Loading trained model from: {model_path}")
@@ -323,7 +324,7 @@ def run_evaluation(
         "joint_exact": compute_joint_exact_metrics(y_test_multi, y_pred_multi),
     }
 
-    if mappings_path is not None and mappings_path.exists():
+    if mappings_path.exists():
         with open(mappings_path, "r", encoding="utf-8") as f:
             metrics["label_mappings"] = json.load(f)
 
@@ -349,6 +350,7 @@ def run_evaluation(
         max_classes=20,
     )
 
+    attach_to_train_run = bool(loaded_config.get("evaluation", {}).get("attach_to_train_run", True))
     log_evaluation_to_mlflow(
         metrics=metrics,
         model_report_dir=model_report_dir,
@@ -380,6 +382,20 @@ def run_evaluation(
     return model_report_dir
 
 
+def build_cli_config(args: argparse.Namespace) -> dict:
+    """Merge params.yaml with any explicit CLI overrides."""
+    config = load_yaml_params(args.params_file)
+    config.setdefault("normalization", {})
+    config.setdefault("evaluation", {})
+
+    if args.lemmatizer is not None:
+        config["evaluation"]["lemmatizer"] = args.lemmatizer
+    if args.no_attach_train_run:
+        config["evaluation"]["attach_to_train_run"] = False
+
+    return config
+
+
 def parse_args() -> argparse.Namespace:
     """Parse CLI arguments for evaluating a trained multi-output model."""
     repo_root = get_default_repo_root()
@@ -401,40 +417,22 @@ def parse_args() -> argparse.Namespace:
         help="Directory containing x_test.npz, y_test_l1.npy, and y_test_l2.npy (inferred if omitted).",
     )
     parser.add_argument(
-        "--x-test",
-        type=Path,
-        default=None,
-        help="Explicit path to x_test.npz (overrides --features-dir).",
-    )
-    parser.add_argument(
-        "--y-test-l1",
-        type=Path,
-        default=None,
-        help="Explicit path to y_test_l1.npy (overrides --features-dir).",
-    )
-    parser.add_argument(
-        "--y-test-l2",
-        type=Path,
-        default=None,
-        help="Explicit path to y_test_l2.npy (overrides --features-dir).",
-    )
-    parser.add_argument(
         "--reports-dir",
         type=Path,
         default=repo_root / "reports",
         help="Root directory for evaluation reports (default: <root>/reports).",
     )
     parser.add_argument(
-        "--lemmatizer",
-        type=str,
-        default=None,
-        help="Optional lemmatizer override for experiment naming.",
-    )
-    parser.add_argument(
         "--params-file",
         type=Path,
         default=repo_root / "params.yaml",
         help="Optional path to params.yaml.",
+    )
+    parser.add_argument(
+        "--lemmatizer",
+        type=str,
+        default=None,
+        help="Optional lemmatizer override for experiment naming.",
     )
     parser.add_argument(
         "--no-attach-train-run",
@@ -448,20 +446,12 @@ if __name__ == "__main__":
     args = parse_args()
     repo_root = get_default_repo_root()
     features_dir = args.features_dir or infer_features_dir(args.model_path, repo_root)
-
-    x_test_path = args.x_test or (features_dir / "x_test.npz")
-    y_test_l1_path = args.y_test_l1 or (features_dir / "y_test_l1.npy")
-    y_test_l2_path = args.y_test_l2 or (features_dir / "y_test_l2.npy")
-    mappings_path = features_dir / "label_mappings.json"
+    cli_config = build_cli_config(args)
 
     run_evaluation(
         model_path=args.model_path,
-        x_test_path=x_test_path,
-        y_test_l1_path=y_test_l1_path,
-        y_test_l2_path=y_test_l2_path,
+        features_dir=features_dir,
         reports_root=args.reports_dir,
-        mappings_path=mappings_path if mappings_path.exists() else None,
-        lemmatizer_arg=args.lemmatizer,
+        config=cli_config,
         params_path=args.params_file,
-        attach_to_train_run=not args.no_attach_train_run,
     )
