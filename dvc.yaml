@@ -29,6 +29,19 @@ stages:
         - data/interim/normalization/train.csv
         - data/interim/normalization/test.csv
 
+  featurization:
+      cmd: >-
+        python news_categorization/data/featurization.py
+        --train-input data/interim/normalization/train.csv
+        --test-input data/interim/normalization/test.csv
+        --max-features 5000
+        --output-dir data/processed
+      deps:
+        - news_categorization/data/featurization.py
+        - data/interim/normalization/train.csv
+        - data/interim/normalization/test.csv
+      outs:
+        - data/processed/TFIDF_5000
   training:
       cmd: >-
         python news_categorization/modeling/train.py
