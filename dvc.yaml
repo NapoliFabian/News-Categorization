@@ -1,0 +1,56 @@
+stages:
+
+  splitting:
+    cmd: >-
+      python news_categorization/data/split.py
+      --input-csv data/raw/MN-DS-news-classification.csv
+      --train-size 0.7
+      --test-size 0.3
+      --output-dir data/interim
+    deps:
+      - news_categorization/data/split.py
+      - data/raw/MN-DS-news-classification.csv
+    outs:
+      - data/interim/train.csv
+      - data/interim/test.csv
+
+  normalization:
+    cmd: >-
+        python news_categorization/data/normalization.py
+        --train-input data/interim/train.csv
+        --test-input data/interim/test.csv
+        --lemmatizer wordnet
+        --output-dir data/interim/normalization
+    deps:
+        - news_categorization/data/normalization.py
+        - data/interim/train.csv
+        - data/interim/test.csv
+    outs:
+        - data/interim/normalization/train.csv
+        - data/interim/normalization/test.csv
+
+  training:
+      cmd: >-
+        python news_categorization/modeling/train.py
+        --model-type logistic_regression
+        --features-dir data/processed/TFIDF_5000
+        --models-dir models
+      deps:
+        - news_categorization/modeling/train.py
+        - data/processed/TFIDF_5000
+      outs:
+        - models/logistic_regression_TFIDF_5000.pkl
+        - models/logistic_regression_TFIDF_5000_metadata.json
+
+  evaluation:
+      cmd: >-
+        python news_categorization/modeling/evaluate.py
+        --model-path models/logistic_regression_TFIDF_5000.pkl
+        --features-dir data/processed/TFIDF_5000
+        --reports-dir reports
+      deps:
+        - news_categorization/modeling/evaluate.py
+        - models/logistic_regression_TFIDF_5000.pkl
+        - data/processed/TFIDF_5000
+      outs:
+        - reports/logistic_regression_TFIDF_5000

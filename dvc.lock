@@ -1,0 +1,98 @@
+schema: '2.0'
+stages:
+  splitting:
+    cmd: python news_categorization/data/split.py --input-csv 
+      data/raw/MN-DS-news-classification.csv --train-size 0.7 --test-size 0.3 
+      --output-dir data/interim
+    deps:
+    - path: data/raw/MN-DS-news-classification.csv
+      hash: md5
+      md5: cffbf48aeb7de4af2d4c615a0cdb4667
+      size: 47598602
+      isexec: true
+    - path: news_categorization/data/split.py
+      hash: md5
+      md5: 0c6943a019668a0b76dbd13db45726ed
+      size: 5496
+    outs:
+    - path: data/interim/test.csv
+      hash: md5
+      md5: b0d01a3f1476afb991bfe72e071ce881
+      size: 14723976
+    - path: data/interim/train.csv
+      hash: md5
+      md5: e74714de20bec1d30fbf2951d302ccde
+      size: 33713947
+  normalization:
+    cmd: python news_categorization/data/normalization.py --train-input 
+      data/interim/train.csv --test-input data/interim/test.csv --lemmatizer 
+      wordnet --output-dir data/interim/normalization
+    deps:
+    - path: data/interim/test.csv
+      hash: md5
+      md5: b0d01a3f1476afb991bfe72e071ce881
+      size: 14723976
+    - path: data/interim/train.csv
+      hash: md5
+      md5: e74714de20bec1d30fbf2951d302ccde
+      size: 33713947
+    - path: news_categorization/data/normalization.py
+      hash: md5
+      md5: 7d0385eec7f963c3581fa5e680f9049e
+      size: 6057
+    outs:
+    - path: data/interim/normalization/test.csv
+      hash: md5
+      md5: 502c4aafa4177b0e4b4f69ef713a6968
+      size: 9957382
+    - path: data/interim/normalization/train.csv
+      hash: md5
+      md5: 4bafa7823be23cdb7efe2eaacd2e7f34
+      size: 22860600
+  training:
+    cmd: python news_categorization/modeling/train.py --model-type 
+      logistic_regression --features-dir data/processed/TFIDF_5000 --models-dir 
+      models
+    deps:
+    - path: data/processed/TFIDF_5000
+      hash: md5
+      md5: 9323e575a16aeda7f4731209eb25641b.dir
+      size: 17930127
+      nfiles: 11
+    - path: news_categorization/modeling/train.py
+      hash: md5
+      md5: e38ca38d5edb6a5acd0ab30ad50c311d
+      size: 4737
+    outs:
+    - path: models/logistic_regression_TFIDF_5000.pkl
+      hash: md5
+      md5: 9576e63d3c8df494a5970a5fb456cdb9
+      size: 5043152
+    - path: models/logistic_regression_TFIDF_5000_metadata.json
+      hash: md5
+      md5: d84568456c81f2035c16f5d23fe50100
+      size: 173
+  evaluation:
+    cmd: python news_categorization/modeling/evaluate.py --model-path 
+      models/logistic_regression_TFIDF_5000.pkl --features-dir 
+      data/processed/TFIDF_5000 --reports-dir reports
+    deps:
+    - path: data/processed/TFIDF_5000
+      hash: md5
+      md5: 9323e575a16aeda7f4731209eb25641b.dir
+      size: 17930127
+      nfiles: 11
+    - path: models/logistic_regression_TFIDF_5000.pkl
+      hash: md5
+      md5: 9576e63d3c8df494a5970a5fb456cdb9
+      size: 5043152
+    - path: news_categorization/modeling/evaluate.py
+      hash: md5
+      md5: 544025aa0653e299b4e0133e2655b4b8
+      size: 11315
+    outs:
+    - path: reports/logistic_regression_TFIDF_5000
+      hash: md5
+      md5: cd5322bf978bb617fe4d2301ea5902b8.dir
+      size: 176368
+      nfiles: 4

@@ -1,5 +1,5 @@
 # Data
-/data/
+/data/raw/MN-DS-news-classification.csv
 
 # Mac OS-specific storage files
 .DS_Store
