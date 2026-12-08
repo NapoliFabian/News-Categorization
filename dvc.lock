@@ -31,7 +31,7 @@ stages:
   normalization:
     cmd: python news_categorization/data/normalization.py --train-input 
       data/interim/train.csv --test-input data/interim/test.csv --lemmatizer 
-      wordnet --output-dir data/interim/normalization
+      none --output-dir data/interim/normalization
     deps:
     - path: data/interim/test.csv
       hash: md5
@@ -47,16 +47,16 @@ stages:
       size: 6057
     params:
       params.yaml:
-        normalization.lemmatizer: wordnet
+        normalization.lemmatizer: none
     outs:
     - path: data/interim/normalization/test.csv
       hash: md5
-      md5: 502c4aafa4177b0e4b4f69ef713a6968
-      size: 9957382
+      md5: bd73147c03cb7b9a722e6e0933c14e97
+      size: 10424886
     - path: data/interim/normalization/train.csv
       hash: md5
-      md5: 4bafa7823be23cdb7efe2eaacd2e7f34
-      size: 22860600
+      md5: d5e618ba1171942508e28b3217a6bb66
+      size: 23929669
   training:
     cmd: python news_categorization/modeling/train.py --model-type 
       logistic_regression --features-dir data/processed/TFIDF_5000 --models-dir 
@@ -112,12 +112,12 @@ stages:
     deps:
     - path: data/interim/normalization/test.csv
       hash: md5
-      md5: 502c4aafa4177b0e4b4f69ef713a6968
-      size: 9957382
+      md5: bd73147c03cb7b9a722e6e0933c14e97
+      size: 10424886
     - path: data/interim/normalization/train.csv
       hash: md5
-      md5: 4bafa7823be23cdb7efe2eaacd2e7f34
-      size: 22860600
+      md5: d5e618ba1171942508e28b3217a6bb66
+      size: 23929669
     - path: news_categorization/data/featurization.py
       hash: md5
       md5: c8be3f659e4fa2486931b832869a57c2
@@ -128,23 +128,23 @@ stages:
     outs:
     - path: data/processed/TFIDF_5000
       hash: md5
-      md5: bf1b44f01c1c3fcf42471947e7f524c6.dir
-      size: 17930127
+      md5: 251bf7a86bb747568ac3a171035d07fa.dir
+      size: 17636260
       nfiles: 11
   training@logistic_regression:
-    cmd: python news_categorization/modeling/train.py --model-type 
+    cmd: python -m news_categorization.modeling.train --model-type 
       logistic_regression --features-dir data/processed/TFIDF_5000 --models-dir 
       models
     deps:
     - path: data/processed/TFIDF_5000
       hash: md5
-      md5: bf1b44f01c1c3fcf42471947e7f524c6.dir
-      size: 17930127
+      md5: 251bf7a86bb747568ac3a171035d07fa.dir
+      size: 17636260
       nfiles: 11
     - path: news_categorization/modeling/train.py
       hash: md5
-      md5: e52275b776ee27fa5953825677e71c7b
-      size: 9430
+      md5: 0ebbcf48679e07cc3201c2a3f43b7393
+      size: 11052
     params:
       params.yaml:
         featurization.tfidf_max_features: 5000
@@ -154,30 +154,30 @@ stages:
     outs:
     - path: models/logistic_regression_TFIDF_5000.pkl
       hash: md5
-      md5: 9576e63d3c8df494a5970a5fb456cdb9
+      md5: be659c6913f73d58542926b7b2c231c2
       size: 5043152
     - path: models/logistic_regression_TFIDF_5000_metadata.json
       hash: md5
-      md5: d9fc0a7192439bdf9d698694ba46b7dd
-      size: 383
+      md5: 004c4ff0db274eb0ad2828bd21a7787c
+      size: 843
   evaluation@logistic_regression:
-    cmd: python news_categorization/modeling/evaluate.py --model-path 
+    cmd: python -m news_categorization.modeling.evaluate --model-path 
       models/logistic_regression_TFIDF_5000.pkl --features-dir 
       data/processed/TFIDF_5000 --reports-dir reports
     deps:
     - path: data/processed/TFIDF_5000
       hash: md5
-      md5: bf1b44f01c1c3fcf42471947e7f524c6.dir
-      size: 17930127
+      md5: 251bf7a86bb747568ac3a171035d07fa.dir
+      size: 17636260
       nfiles: 11
     - path: models/logistic_regression_TFIDF_5000.pkl
       hash: md5
-      md5: 9576e63d3c8df494a5970a5fb456cdb9
+      md5: be659c6913f73d58542926b7b2c231c2
       size: 5043152
     - path: news_categorization/modeling/evaluate.py
       hash: md5
-      md5: 586a34b7e6167a7631608d0491386db3
-      size: 17082
+      md5: a7cfb62c97bffe64dd19b99e5470fa77
+      size: 22000
     params:
       params.yaml:
         featurization.tfidf_max_features: 5000
@@ -187,22 +187,22 @@ stages:
     outs:
     - path: reports/logistic_regression_TFIDF_5000
       hash: md5
-      md5: 4b13790057339a2c8a1c4b5266dc7e6e.dir
-      size: 176504
+      md5: ec78fae0946267fba2bbd738ba78e90f.dir
+      size: 176211
       nfiles: 4
   training@random_forest:
-    cmd: python news_categorization/modeling/train.py --model-type random_forest
+    cmd: python -m news_categorization.modeling.train --model-type random_forest
       --features-dir data/processed/TFIDF_5000 --models-dir models
     deps:
     - path: data/processed/TFIDF_5000
       hash: md5
-      md5: bf1b44f01c1c3fcf42471947e7f524c6.dir
-      size: 17930127
+      md5: 251bf7a86bb747568ac3a171035d07fa.dir
+      size: 17636260
       nfiles: 11
     - path: news_categorization/modeling/train.py
       hash: md5
-      md5: e52275b776ee27fa5953825677e71c7b
-      size: 9430
+      md5: 0ebbcf48679e07cc3201c2a3f43b7393
+      size: 11052
     params:
       params.yaml:
         featurization.tfidf_max_features: 5000
@@ -212,26 +212,85 @@ stages:
     outs:
     - path: models/random_forest_TFIDF_5000.pkl
       hash: md5
-      md5: 414f9a7dd298820edcd2cf8c875ba46f
-      size: 577845021
+      md5: afed23c40a8f11cc82bb87dca1aa4de2
+      size: 579503131
     - path: models/random_forest_TFIDF_5000_metadata.json
       hash: md5
-      md5: 1c6d231c345498fcb55fc9d3cab23325
-      size: 371
+      md5: 3cb958b6c51f96c02321b4f959510e34
+      size: 831
   evaluation@random_forest:
-    cmd: python news_categorization/modeling/evaluate.py --model-path 
+    cmd: python -m news_categorization.modeling.evaluate --model-path 
       models/random_forest_TFIDF_5000.pkl --features-dir 
       data/processed/TFIDF_5000 --reports-dir reports
     deps:
     - path: data/processed/TFIDF_5000
       hash: md5
-      md5: bf1b44f01c1c3fcf42471947e7f524c6.dir
-      size: 17930127
+      md5: 251bf7a86bb747568ac3a171035d07fa.dir
+      size: 17636260
       nfiles: 11
     - path: models/random_forest_TFIDF_5000.pkl
       hash: md5
-      md5: 414f9a7dd298820edcd2cf8c875ba46f
-      size: 577845021
+      md5: afed23c40a8f11cc82bb87dca1aa4de2
+      size: 579503131
+    - path: news_categorization/modeling/evaluate.py
+      hash: md5
+      md5: a7cfb62c97bffe64dd19b99e5470fa77
+      size: 22000
+    params:
+      params.yaml:
+        featurization.tfidf_max_features: 5000
+        models:
+        - logistic_regression
+        - random_forest
+    outs:
+    - path: reports/random_forest_TFIDF_5000
+      hash: md5
+      md5: b420f8aaf7019da32a30bc9d442569b6.dir
+      size: 173051
+      nfiles: 4
+  training@xgboost:
+    cmd: python news_categorization/modeling/train.py --model-type xgboost 
+      --features-dir data/processed/TFIDF_5000 --models-dir models
+    deps:
+    - path: data/processed/TFIDF_5000
+      hash: md5
+      md5: 87fc1e95c672d8f5033f78e1b81a7136.dir
+      size: 17930127
+      nfiles: 11
+    - path: news_categorization/modeling/train.py
+      hash: md5
+      md5: 2c9ecf399664d22fbcd9b0becf0bffac
+      size: 11181
+    params:
+      params.yaml:
+        featurization.tfidf_max_features: 5000
+        models:
+        - logistic_regression
+        - random_forest
+        - xgboost
+    outs:
+    - path: models/xgboost_TFIDF_5000.pkl
+      hash: md5
+      md5: 9c99be22c4d88c6549c6798ff0d7a43c
+      size: 10394123
+    - path: models/xgboost_TFIDF_5000_metadata.json
+      hash: md5
+      md5: 1a30c75b9b35ce4908818d46fad27b68
+      size: 563
+  evaluation@xgboost:
+    cmd: python news_categorization/modeling/evaluate.py --model-path 
+      models/xgboost_TFIDF_5000.pkl --features-dir data/processed/TFIDF_5000 
+      --reports-dir reports
+    deps:
+    - path: data/processed/TFIDF_5000
+      hash: md5
+      md5: 87fc1e95c672d8f5033f78e1b81a7136.dir
+      size: 17930127
+      nfiles: 11
+    - path: models/xgboost_TFIDF_5000.pkl
+      hash: md5
+      md5: 9c99be22c4d88c6549c6798ff0d7a43c
+      size: 10394123
     - path: news_categorization/modeling/evaluate.py
       hash: md5
       md5: 586a34b7e6167a7631608d0491386db3
@@ -242,9 +301,70 @@ stages:
         models:
         - logistic_regression
         - random_forest
+        - xgboost
     outs:
-    - path: reports/random_forest_TFIDF_5000
+    - path: reports/xgboost_TFIDF_5000
       hash: md5
-      md5: b0123b7115622681ee0696995364563a.dir
-      size: 172245
+      md5: 9c9373955978ad150759bfc7cd08c6a1.dir
+      size: 169484
+      nfiles: 4
+  training@bert:
+    cmd: python -m news_categorization.modeling.train --model-type bert 
+      --features-dir data/processed/TFIDF_5000 --models-dir models
+    deps:
+    - path: data/processed/TFIDF_5000
+      hash: md5
+      md5: e767f6f75e33d4dd75a0aa78200ae05a.dir
+      size: 17930127
+      nfiles: 11
+    - path: news_categorization/modeling/train.py
+      hash: md5
+      md5: 0253e488dc042c151896767c7a1e0226
+      size: 11053
+    params:
+      params.yaml:
+        featurization.tfidf_max_features: 5000
+        models:
+        - logistic_regression
+        - random_forest
+        - bert
+    outs:
+    - path: models/bert_TFIDF_5000.pkl
+      hash: md5
+      md5: 290f81f3f67e91c1077b55522c2cedc6
+      size: 237
+    - path: models/bert_TFIDF_5000_metadata.json
+      hash: md5
+      md5: ace748f7257bca8634d29c10e1f9b900
+      size: 912
+  evaluation@bert:
+    cmd: python -m news_categorization.modeling.evaluate --model-path 
+      models/bert_TFIDF_5000.pkl --features-dir data/processed/TFIDF_5000 
+      --reports-dir reports
+    deps:
+    - path: data/processed/TFIDF_5000
+      hash: md5
+      md5: e767f6f75e33d4dd75a0aa78200ae05a.dir
+      size: 17930127
+      nfiles: 11
+    - path: models/bert_TFIDF_5000.pkl
+      hash: md5
+      md5: 290f81f3f67e91c1077b55522c2cedc6
+      size: 237
+    - path: news_categorization/modeling/evaluate.py
+      hash: md5
+      md5: a7cfb62c97bffe64dd19b99e5470fa77
+      size: 22000
+    params:
+      params.yaml:
+        featurization.tfidf_max_features: 5000
+        models:
+        - logistic_regression
+        - random_forest
+        - bert
+    outs:
+    - path: reports/bert_TFIDF_5000
+      hash: md5
+      md5: 0d6c2112fb19b1baa52064902cd77130.dir
+      size: 169617
       nfiles: 4

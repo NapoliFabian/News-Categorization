@@ -1,2 +1,6 @@
 /logistic_regression_TFIDF_5000
 /random_forest_TFIDF_5000
+/logistic_regression_TFIDF_10000
+/random_forest_TFIDF_10000
+/xgboost_TFIDF_5000
+/bert_TFIDF_5000

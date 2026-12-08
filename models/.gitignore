@@ -2,3 +2,13 @@
 /logistic_regression_TFIDF_5000_metadata.json
 /random_forest_TFIDF_5000.pkl
 /random_forest_TFIDF_5000_metadata.json
+/logistic_regression_TFIDF_10000.pkl
+/logistic_regression_TFIDF_10000_metadata.json
+/random_forest_TFIDF_10000.pkl
+/random_forest_TFIDF_10000_metadata.json
+/xgboost_TFIDF_5000.pkl
+/xgboost_TFIDF_5000_metadata.json
+/bert_TFIDF_5000.pkl
+/bert_TFIDF_5000_metadata.json
+*.pkl
+/bert_TFIDF_5000

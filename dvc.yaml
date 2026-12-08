@@ -55,7 +55,7 @@ stages:
     foreach: ${models}
     do:
       cmd: >-
-        python news_categorization/modeling/train.py
+        python -m news_categorization.modeling.train
         --model-type ${item}
         --features-dir data/processed/TFIDF_${featurization.tfidf_max_features}
         --models-dir models
@@ -73,7 +73,7 @@ stages:
     foreach: ${models}
     do:
       cmd: >-
-        python news_categorization/modeling/evaluate.py
+        python -m news_categorization.modeling.evaluate
         --model-path models/${item}_TFIDF_${featurization.tfidf_max_features}.pkl
         --features-dir data/processed/TFIDF_${featurization.tfidf_max_features}
         --reports-dir reports

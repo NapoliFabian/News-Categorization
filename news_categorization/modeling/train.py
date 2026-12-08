@@ -12,6 +12,8 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.multioutput import MultiOutputClassifier
 
+from news_categorization.models.bert import fit_bert_model
+
 
 def get_default_repo_root() -> Path:
     """Resolve repository root assuming this script lives in <root>/news_categorization/modeling."""
@@ -39,8 +41,10 @@ def infer_tfidf_dimension(features_dir: Path, params: dict) -> str:
     return name
 
 
-def resolve_lemmatizer(params: dict) -> str:
-    """Resolve lemmatizer type from params or default to 'wordnet'."""
+def resolve_lemmatizer(model_type: str, params: dict) -> str:
+    """Resolve lemmatizer label for experiment naming ('none' for unnormalized BERT)."""
+    if model_type.strip().lower() in {"bert", "bert_base", "bert-base-uncased"}:
+        return "none"
     norm_cfg = params.get("normalization", {})
     lemmatizer = norm_cfg.get("lemmatizer")
     if lemmatizer:
@@ -48,14 +52,23 @@ def resolve_lemmatizer(params: dict) -> str:
     return "wordnet"
 
 
-def build_experiment_name(model_type: str, tfidf_dim: str, lemmatizer: str) -> str:
+def is_bert_model(model_type: str) -> bool:
+    """Return True when requested model corresponds to BERT."""
+    return model_type.strip().lower() in {"bert", "bert_base", "bert-base-uncased"}
+
+
+def build_experiment_name(
+    model_type: str, tfidf_dim: str | None, lemmatizer: str
+) -> str:
     """Build MLflow experiment name following the required naming convention."""
     clean_model = model_type.strip().lower()
+    if is_bert_model(clean_model):
+        return f"experiment_{clean_model}"
     return f"experiment_{clean_model}_tfidf_{tfidf_dim}_lemma:{lemmatizer}"
 
 
 def build_model(model_type: str, params: dict | None = None) -> MultiOutputClassifier:
-    """Instantiate the requested multi-output estimator using only its relevant parameters."""
+    """Instantiate a scikit-learn multi-output estimator using its relevant parameters."""
     cfg = params or {}
     train_cfg = cfg.get("training", {})
     seed = int(train_cfg.get("random_state", 42))
@@ -79,7 +92,8 @@ def build_model(model_type: str, params: dict | None = None) -> MultiOutputClass
         )
 
     raise ValueError(
-        f"Unsupported model_type '{model_type}'. Supported: 'logistic_regression', 'random_forest'."
+        f"Unsupported model_type '{model_type}'. "
+        "Supported: 'logistic_regression', 'random_forest', 'bert'."
     )
 
 
@@ -91,6 +105,39 @@ def run_training(
     params_path: Path | None = None,
 ) -> Path:
     """Train a multi-output model, log to MLflow/DagsHub, and save artifacts."""
+    repo_root = get_default_repo_root()
+    default_params_path = params_path or (repo_root / "params.yaml")
+    loaded_params = params if params is not None else load_yaml_params(default_params_path)
+    train_cfg = loaded_params.get("training", {})
+
+    tfidf_dim = infer_tfidf_dimension(features_dir, loaded_params)
+    resolved_lemma = resolve_lemmatizer(model_type, loaded_params)
+    experiment_name = build_experiment_name(model_type, tfidf_dim, resolved_lemma)
+
+    dagshub.init(repo_owner="NapoliFabian", repo_name="News-Categorization", mlflow=True)
+    mlflow.set_experiment(experiment_name)
+    print(f"Tracking training run under MLflow experiment: '{experiment_name}'")
+
+    if is_bert_model(model_type):
+        with mlflow.start_run(run_name=f"train_{model_type}"):
+            model_path, metadata_path, mlflow_params = fit_bert_model(
+                repo_root=repo_root,
+                features_dir=features_dir,
+                models_dir=models_dir,
+                model_type=model_type,
+                experiment_name=experiment_name,
+                resolved_lemma=resolved_lemma,
+                tfidf_dim=tfidf_dim,
+                loaded_params=loaded_params,
+                log_to_mlflow=True,
+            )
+            mlflow.log_params(mlflow_params)
+            mlflow.log_artifact(str(metadata_path), artifact_path="training")
+
+        print(f"BERT model trained successfully and saved to: {model_path}")
+        print(f"Training metadata saved to: {metadata_path}")
+        return model_path
+
     if not features_dir.exists():
         raise FileNotFoundError(f"Features directory not found: {features_dir}")
 
@@ -101,14 +148,6 @@ def run_training(
     for required_file in [x_train_path, y_train_l1_path, y_train_l2_path]:
         if not required_file.exists():
             raise FileNotFoundError(f"Required training artifact not found: {required_file}")
-
-    default_params_path = params_path or (get_default_repo_root() / "params.yaml")
-    loaded_params = params if params is not None else load_yaml_params(default_params_path)
-    train_cfg = loaded_params.get("training", {})
-
-    tfidf_dim = infer_tfidf_dimension(features_dir, loaded_params)
-    resolved_lemma = resolve_lemmatizer(loaded_params)
-    experiment_name = build_experiment_name(model_type, tfidf_dim, resolved_lemma)
 
     print(f"Loading training features from: {x_train_path}")
     x_train = sparse.load_npz(x_train_path)
@@ -123,13 +162,11 @@ def run_training(
     model = build_model(model_type=model_type, params=loaded_params)
 
     models_dir.mkdir(parents=True, exist_ok=True)
-    model_filename = f"{model_type}_{features_dir.name}.pkl"
-    model_path = models_dir / model_filename
-    metadata_path = models_dir / f"{model_type}_{features_dir.name}_metadata.json"
 
-    dagshub.init(repo_owner="NapoliFabian", repo_name="News-Categorization", mlflow=True)
-    mlflow.set_experiment(experiment_name)
-    print(f"Tracking training run under MLflow experiment: '{experiment_name}'")
+    model_stem = f"{model_type}_{features_dir.name}"
+
+    model_path = models_dir / f"{model_stem}.pkl"
+    metadata_path = models_dir / f"{model_stem}_metadata.json"
 
     with mlflow.start_run(run_name=f"train_{model_type}_{features_dir.name}_{resolved_lemma}"):
         print("Training multi-output model...")
@@ -159,7 +196,11 @@ def run_training(
             "n_features": int(x_train.shape[1]),
         }
         for key, value in train_cfg.items():
-            mlflow_params[f"training.{key}"] = value
+            if isinstance(value, dict):
+                for sub_k, sub_v in value.items():
+                    mlflow_params[f"training.{key}.{sub_k}"] = sub_v
+            else:
+                mlflow_params[f"training.{key}"] = value
 
         mlflow.log_params(mlflow_params)
         mlflow.log_artifact(str(metadata_path), artifact_path="training")
@@ -174,6 +215,7 @@ def build_cli_params(args: argparse.Namespace) -> dict:
     params = load_yaml_params(args.params_file)
     params.setdefault("normalization", {})
     params.setdefault("training", {})
+    params["training"].setdefault("bert", {})
 
     if args.lemmatizer is not None:
         params["normalization"]["lemmatizer"] = args.lemmatizer
@@ -193,19 +235,19 @@ def parse_args() -> argparse.Namespace:
     """Parse command-line arguments for multi-output model training."""
     default_root = get_default_repo_root()
     parser = argparse.ArgumentParser(
-        description="Train a multi-output model on processed features, log to MLflow/DagsHub, and save to models/."
+        description="Train a multi-output model on processed features or interim text, log to MLflow/DagsHub, and save to models/."
     )
     parser.add_argument(
         "--model-type",
         type=str,
         default="logistic_regression",
-        help="Model type to train ('logistic_regression' or 'random_forest').",
+        help="Model type to train ('logistic_regression', 'random_forest', 'bert').",
     )
     parser.add_argument(
         "--features-dir",
         type=Path,
         default=default_root / "data" / "processed" / "TFIDF_5000",
-        help="Directory containing x_train.npz, y_train_l1.npy, and y_train_l2.npy.",
+        help="Directory containing x_train.npz, y_train_l1.npy, and y_train_l2.npy (or naming context for BERT).",
     )
     parser.add_argument(
         "--models-dir",
@@ -235,13 +277,13 @@ def parse_args() -> argparse.Namespace:
         "--n-estimators",
         type=int,
         default=None,
-        help="Optional override for RandomForestClassifier n_estimators.",
+        help="Optional override for RandomForest estimators count.",
     )
     parser.add_argument(
-        "--n-jobs",
+        "--n_jobs",
         type=int,
         default=None,
-        help="Optional override for RandomForestClassifier n_jobs.",
+        help="Optional override for parallel jobs count.",
     )
     parser.add_argument(
         "--random-state",

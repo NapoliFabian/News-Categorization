@@ -8,6 +8,7 @@ import matplotlib.pyplot as plt
 import mlflow
 from mlflow.tracking import MlflowClient
 import numpy as np
+import pandas as pd
 import yaml
 from scipy import sparse
 from sklearn.metrics import (
@@ -16,6 +17,9 @@ from sklearn.metrics import (
     f1_score,
     recall_score,
 )
+
+
+BERT_MODEL_TYPES = {"bert", "bert_base", "bert-base-uncased"}
 
 
 def get_default_repo_root() -> Path:
@@ -38,6 +42,17 @@ def load_model_metadata(model_path: Path) -> dict:
         with open(meta_path, "r", encoding="utf-8") as f:
             return json.load(f)
     return {}
+
+
+def is_bert_model(model_path: Path, metadata: dict) -> bool:
+    """Determine whether the target model is a BERT classifier."""
+    m_type = str(metadata.get("model_type", "")).strip().lower()
+    if m_type in BERT_MODEL_TYPES:
+        return True
+    stem_prefix = model_path.stem.split("_TFIDF_", maxsplit=1)[0].strip().lower()
+    if stem_prefix in BERT_MODEL_TYPES:
+        return True
+    return (model_path.parent / model_path.stem / "label_mappings.json").exists()
 
 
 def infer_features_dir(model_path: Path, repo_root: Path) -> Path:
@@ -64,6 +79,11 @@ def resolve_experiment_context(
         model_type = stem.split("_TFIDF_", maxsplit=1)[0] if "_TFIDF_" in stem else stem
     model_type = str(model_type).strip().lower()
 
+    model_type = str(model_type).strip().lower()
+
+# BERT does not use TF-IDF features or lemmatization
+    if is_bert_model(model_path, metadata):
+        return model_type, "none", "none", f"experiment_{model_type}"
     tfidf_dim = metadata.get("tfidf_dimension")
     if not tfidf_dim:
         feat_name = features_dir.name
@@ -78,6 +98,8 @@ def resolve_experiment_context(
     eval_cfg = config.get("evaluation", {})
     if eval_cfg.get("lemmatizer"):
         lemmatizer = str(eval_cfg["lemmatizer"]).strip().lower()
+    elif model_type in BERT_MODEL_TYPES:
+        lemmatizer = "none"
     elif metadata.get("lemmatizer"):
         lemmatizer = str(metadata["lemmatizer"]).strip().lower()
     elif config.get("normalization", {}).get("lemmatizer"):
@@ -135,6 +157,61 @@ def compute_joint_exact_metrics(y_true_multi: np.ndarray, y_pred_multi: np.ndarr
         "exact_f1_macro": float(f1_score(true_pairs, pred_pairs, average="macro", zero_division=0)),
         "exact_f1_weighted": float(f1_score(true_pairs, pred_pairs, average="weighted", zero_division=0)),
     }
+
+
+def load_aligned_bert_test_data(
+    model_path: Path,
+    metadata: dict,
+    config: dict,
+    features_dir: Path,
+    repo_root: Path,
+) -> tuple[pd.DataFrame, np.ndarray, np.ndarray, dict]:
+    """Load test texts and ground-truth labels aligned to BERT's training label mappings."""
+    bert_cfg = config.get("training", {}).get("bert", {})
+    test_csv_path = Path(
+        metadata.get("source_test_csv")
+        or bert_cfg.get("test_csv")
+        or (repo_root / "data" / "interim" / "test.csv")
+    )
+    if not test_csv_path.exists():
+        raise FileNotFoundError(f"BERT test CSV not found: {test_csv_path}")
+
+    df_test = pd.read_csv(test_csv_path)
+    if "content" not in df_test.columns:
+        raise ValueError(f"Expected 'content' column in {test_csv_path}, found: {list(df_test.columns)}")
+
+    artifact_dir = model_path.parent / model_path.stem
+    bert_mappings_path = artifact_dir / "label_mappings.json"
+    if not bert_mappings_path.exists():
+        raise FileNotFoundError(f"BERT label mappings not found at: {bert_mappings_path}")
+
+    with open(bert_mappings_path, "r", encoding="utf-8") as f:
+        bert_mappings = json.load(f)
+
+    l1_map = bert_mappings.get("category_level_1", {})
+    l2_map = bert_mappings.get("category_level_2", {})
+
+    if "category_level_1" in df_test.columns and "category_level_2" in df_test.columns:
+        y_test_l1 = df_test["category_level_1"].astype(str).map(lambda x: l1_map.get(x, -1)).to_numpy(dtype=np.int64)
+        y_test_l2 = df_test["category_level_2"].astype(str).map(lambda x: l2_map.get(x, -1)).to_numpy(dtype=np.int64)
+        return df_test, y_test_l1, y_test_l2, bert_mappings
+
+    # Fallback if interim test CSV has no raw string category columns: remap processed IDs via processed mappings
+    proc_mappings_path = features_dir / "label_mappings.json"
+    y_l1_proc = np.load(features_dir / "y_test_l1.npy")
+    y_l2_proc = np.load(features_dir / "y_test_l2.npy")
+    if not proc_mappings_path.exists():
+        return df_test, y_l1_proc, y_l2_proc, bert_mappings
+
+    with open(proc_mappings_path, "r", encoding="utf-8") as f:
+        proc_mappings = json.load(f)
+
+    inv_l1_proc = {int(v): str(k) for k, v in proc_mappings.get("category_level_1", {}).items()}
+    inv_l2_proc = {int(v): str(k) for k, v in proc_mappings.get("category_level_2", {}).items()}
+
+    y_test_l1 = np.array([l1_map.get(inv_l1_proc.get(int(i), ""), -1) for i in y_l1_proc], dtype=np.int64)
+    y_test_l2 = np.array([l2_map.get(inv_l2_proc.get(int(i), ""), -1) for i in y_l2_proc], dtype=np.int64)
+    return df_test, y_test_l1, y_test_l2, bert_mappings
 
 
 def save_metrics_bar_plot(metrics: dict, output_path: Path, model_name: str) -> None:
@@ -239,7 +316,10 @@ def log_evaluation_to_mlflow(
     dagshub.init(repo_owner="NapoliFabian", repo_name="News-Categorization", mlflow=True)
     mlflow.set_experiment(experiment_name)
 
-    train_run_name = f"train_{model_type}_TFIDF_{tfidf_dim}_{lemmatizer}"
+    if model_type in BERT_MODEL_TYPES:
+        train_run_name = f"train_{model_type}"
+    else:
+        train_run_name = f"train_{model_type}_TFIDF_{tfidf_dim}_{lemmatizer}"
     target_run_id = find_latest_train_run_id(experiment_name, train_run_name) if attach_to_train_run else None
 
     if target_run_id:
@@ -271,19 +351,14 @@ def run_evaluation(
     config: dict | None = None,
     params_path: Path | None = None,
 ) -> Path:
-    """Evaluate trained multi-output model on test set, save JSON/plots, and log to MLflow."""
-    x_test_path = features_dir / "x_test.npz"
-    y_test_l1_path = features_dir / "y_test_l1.npy"
-    y_test_l2_path = features_dir / "y_test_l2.npy"
-    mappings_path = features_dir / "label_mappings.json"
-
-    for req_path in [model_path, x_test_path, y_test_l1_path, y_test_l2_path]:
-        if not req_path.exists():
-            raise FileNotFoundError(f"Required input file not found: {req_path}")
-
-    default_params_path = params_path or (get_default_repo_root() / "params.yaml")
+    """Evaluate trained multi-output model (TF-IDF or BERT) on test set, save reports, and log."""
+    repo_root = get_default_repo_root()
+    default_params_path = params_path or (repo_root / "params.yaml")
     loaded_config = config if config is not None else load_yaml_params(default_params_path)
     metadata = load_model_metadata(model_path)
+
+    if not model_path.exists():
+        raise FileNotFoundError(f"Required model file not found: {model_path}")
 
     model_type, tfidf_dim, lemmatizer, experiment_name = resolve_experiment_context(
         model_path=model_path,
@@ -296,16 +371,50 @@ def run_evaluation(
     with open(model_path, "rb") as f:
         model = pickle.load(f)
 
-    print(f"Loading test features from: {x_test_path}")
-    x_test = sparse.load_npz(x_test_path)
+    bert_mode = is_bert_model(model_path, metadata)
+    loaded_mappings = None
 
-    print(f"Loading test labels from: {y_test_l1_path} and {y_test_l2_path}")
-    y_test_l1 = np.load(y_test_l1_path)
-    y_test_l2 = np.load(y_test_l2_path)
-    y_test_multi = np.column_stack([y_test_l1, y_test_l2])
+    if bert_mode:
+        df_test, y_test_l1, y_test_l2, loaded_mappings = load_aligned_bert_test_data(
+            model_path=model_path,
+            metadata=metadata,
+            config=loaded_config,
+            features_dir=features_dir,
+            repo_root=repo_root,
+        )
+        valid_mask = (y_test_l1 >= 0) & (y_test_l2 >= 0)
+        if not np.all(valid_mask):
+            print(
+                f"Warning: filtering out {int(np.sum(~valid_mask))} test samples with unseen labels in train mapping."
+            )
+            df_test = df_test.loc[valid_mask].reset_index(drop=True)
+            y_test_l1 = y_test_l1[valid_mask]
+            y_test_l2 = y_test_l2[valid_mask]
 
-    print(f"Running predictions on test set ({x_test.shape[0]} samples)...")
-    y_pred_multi = model.predict(x_test)
+        y_test_multi = np.column_stack([y_test_l1, y_test_l2])
+        n_test_samples = int(len(df_test))
+        print(f"Running BERT predictions on test set ({n_test_samples} samples)...")
+        y_pred_multi = model.predict(df_test)
+    else:
+        x_test_path = features_dir / "x_test.npz"
+        y_test_l1_path = features_dir / "y_test_l1.npy"
+        y_test_l2_path = features_dir / "y_test_l2.npy"
+        for req_path in [x_test_path, y_test_l1_path, y_test_l2_path]:
+            if not req_path.exists():
+                raise FileNotFoundError(f"Required input file not found: {req_path}")
+
+        print(f"Loading test features from: {x_test_path}")
+        x_test = sparse.load_npz(x_test_path)
+
+        print(f"Loading test labels from: {y_test_l1_path} and {y_test_l2_path}")
+        y_test_l1 = np.load(y_test_l1_path)
+        y_test_l2 = np.load(y_test_l2_path)
+        y_test_multi = np.column_stack([y_test_l1, y_test_l2])
+        n_test_samples = int(x_test.shape[0])
+
+        print(f"Running predictions on test set ({n_test_samples} samples)...")
+        y_pred_multi = model.predict(x_test)
+
     if y_pred_multi.ndim != 2 or y_pred_multi.shape[1] != 2:
         raise ValueError(f"Expected multi-output predictions of shape (N, 2), got {y_pred_multi.shape}.")
 
@@ -318,15 +427,19 @@ def run_evaluation(
         "experiment_name": experiment_name,
         "lemmatizer": lemmatizer,
         "tfidf_dimension": tfidf_dim,
-        "n_test_samples": int(x_test.shape[0]),
+        "n_test_samples": n_test_samples,
         "category_level_1": compute_level_metrics(y_test_l1, y_pred_l1),
         "category_level_2": compute_level_metrics(y_test_l2, y_pred_l2),
         "joint_exact": compute_joint_exact_metrics(y_test_multi, y_pred_multi),
     }
 
-    if mappings_path.exists():
-        with open(mappings_path, "r", encoding="utf-8") as f:
-            metrics["label_mappings"] = json.load(f)
+    if loaded_mappings is not None:
+        metrics["label_mappings"] = loaded_mappings
+    else:
+        mappings_path = features_dir / "label_mappings.json"
+        if mappings_path.exists():
+            with open(mappings_path, "r", encoding="utf-8") as f:
+                metrics["label_mappings"] = json.load(f)
 
     model_report_dir = reports_root / model_path.stem
     model_report_dir.mkdir(parents=True, exist_ok=True)

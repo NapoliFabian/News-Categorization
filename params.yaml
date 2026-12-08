@@ -4,7 +4,7 @@ splitting:
   random_state: 42
 
 normalization:
-  lemmatizer: wordnet  # opzioni: wordnet, none
+  lemmatizer: none  # opzioni: wordnet, none
 
 featurization:
   tfidf_max_features: 5000
@@ -12,9 +12,26 @@ featurization:
 models:
   - logistic_regression
   - random_forest
-
+# - bert
+  
 training:
   max_iter: 1000
   n_estimators: 100
   n_jobs: -1
   random_state: 42
+
+  bert:
+    pretrained_model_name: bert-base-uncased
+    train_csv: data/interim/train.csv
+    test_csv: data/interim/test.csv
+    max_length: 256
+    batch_size: 20
+    epochs: 5
+    learning_rate: 2.0e-5
+    weight_decay: 0.01
+    dropout: 0.2
+    label_smoothing_l1: 0.0
+    label_smoothing_l2: 0.05
+    loss_weight_l1: 1.0
+    loss_weight_l2: 1.0
+    use_class_weights: true
