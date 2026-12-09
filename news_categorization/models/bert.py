@@ -1,8 +1,8 @@
 """BERT classifier for hierarchical news categorization (two output levels)."""
 
 import json
-import pickle
 from pathlib import Path
+import pickle
 
 import dagshub
 import mlflow
@@ -13,7 +13,6 @@ import torch.nn as nn
 from torch.utils.data import DataLoader, Dataset
 from tqdm.auto import tqdm
 from transformers import AutoModel, AutoTokenizer
-
 
 MODEL_NAME = "bert_uncased"
 EXPERIMENT_NAME = "experiment_bert"
@@ -61,7 +60,9 @@ class BertClassifier(nn.Module):
         pooled = output.pooler_output
         if pooled is None:
             mask = attention_mask.unsqueeze(-1).float()
-            pooled = (output.last_hidden_state * mask).sum(1) / mask.sum(1).clamp(min=1e-9)
+            pooled = (output.last_hidden_state * mask).sum(1) / mask.sum(1).clamp(
+                min=1e-9
+            )
         pooled = self.dropout(pooled)
         return self.head_l1(pooled), self.head_l2(pooled)
 
@@ -116,12 +117,16 @@ class BertPredictor:
                     batch["attention_mask"].to(device),
                 )
                 predictions.append(
-                    torch.stack(
-                        (logits_l1.argmax(1), logits_l2.argmax(1)), dim=1
-                    ).cpu().numpy()
+                    torch.stack((logits_l1.argmax(1), logits_l2.argmax(1)), dim=1)
+                    .cpu()
+                    .numpy()
                 )
 
-        return np.concatenate(predictions) if predictions else np.empty((0, 2), dtype=np.int64)
+        return (
+            np.concatenate(predictions)
+            if predictions
+            else np.empty((0, 2), dtype=np.int64)
+        )
 
 
 def _load_data(csv_path):
@@ -172,7 +177,9 @@ def _read_config(params):
 
 def train_bert_model(repo_root: Path, models_dir: Path, loaded_params: dict) -> Path:
     """Train BERT, log metrics to MLflow and save inference artifacts."""
-    dagshub.init(repo_owner="NapoliFabian", repo_name="News-Categorization", mlflow=True)
+    dagshub.init(
+        repo_owner="NapoliFabian", repo_name="News-Categorization", mlflow=True
+    )
     mlflow.set_experiment(EXPERIMENT_NAME)
 
     train_cfg = loaded_params.get("training", {}).get("bert", {})
@@ -194,8 +201,12 @@ def train_bert_model(repo_root: Path, models_dir: Path, loaded_params: dict) -> 
         cfg["pretrained_model_name"], len(map_l1), len(map_l2), cfg["dropout"]
     ).to(device)
 
-    weights_l1 = _class_weights(y_l1, len(map_l1), device) if cfg["use_class_weights"] else None
-    weights_l2 = _class_weights(y_l2, len(map_l2), device) if cfg["use_class_weights"] else None
+    weights_l1 = (
+        _class_weights(y_l1, len(map_l1), device) if cfg["use_class_weights"] else None
+    )
+    weights_l2 = (
+        _class_weights(y_l2, len(map_l2), device) if cfg["use_class_weights"] else None
+    )
     loss_l1 = nn.CrossEntropyLoss(weights_l1, label_smoothing=cfg["label_smoothing_l1"])
     loss_l2 = nn.CrossEntropyLoss(weights_l2, label_smoothing=cfg["label_smoothing_l2"])
     optimizer = torch.optim.AdamW(
@@ -209,8 +220,16 @@ def train_bert_model(repo_root: Path, models_dir: Path, loaded_params: dict) -> 
 
     with mlflow.start_run(run_name=RUN_NAME):
         mlflow.log_params({f"training.bert.{key}": value for key, value in cfg.items()})
-        mlflow.log_params({"n_samples": len(texts), "n_classes_l1": len(map_l1), "n_classes_l2": len(map_l2)})
-        print(f"Training BERT on {device}: {len(texts)} samples, {cfg['epochs']} epochs")
+        mlflow.log_params(
+            {
+                "n_samples": len(texts),
+                "n_classes_l1": len(map_l1),
+                "n_classes_l2": len(map_l2),
+            }
+        )
+        print(
+            f"Training BERT on {device}: {len(texts)} samples, {cfg['epochs']} epochs"
+        )
 
         for epoch in range(1, cfg["epochs"] + 1):
             model.train()
@@ -226,7 +245,10 @@ def train_bert_model(repo_root: Path, models_dir: Path, loaded_params: dict) -> 
                 logits_l1, logits_l2 = model(ids, mask)
                 current_l1 = loss_l1(logits_l1, target_l1)
                 current_l2 = loss_l2(logits_l2, target_l2)
-                total = cfg["loss_weight_l1"] * current_l1 + cfg["loss_weight_l2"] * current_l2
+                total = (
+                    cfg["loss_weight_l1"] * current_l1
+                    + cfg["loss_weight_l2"] * current_l2
+                )
                 total.backward()
                 optimizer.step()
 
@@ -236,7 +258,11 @@ def train_bert_model(repo_root: Path, models_dir: Path, loaded_params: dict) -> 
 
             averages = totals / max(len(loader), 1)
             mlflow.log_metrics(
-                {"train.loss_l1": averages[0], "train.loss_l2": averages[1], "train.loss_total": averages[2]},
+                {
+                    "train.loss_l1": averages[0],
+                    "train.loss_l2": averages[1],
+                    "train.loss_total": averages[2],
+                },
                 step=epoch,
             )
             print(
@@ -247,11 +273,19 @@ def train_bert_model(repo_root: Path, models_dir: Path, loaded_params: dict) -> 
         torch.save(model.state_dict(), artifact_dir / "model_weights.pt")
         tokenizer.save_pretrained(artifact_dir / "tokenizer")
         with open(artifact_dir / "bert_config.json", "w", encoding="utf-8") as file:
-            json.dump({**cfg, "num_classes_l1": len(map_l1), "num_classes_l2": len(map_l2)}, file, indent=2)
+            json.dump(
+                {**cfg, "num_classes_l1": len(map_l1), "num_classes_l2": len(map_l2)},
+                file,
+                indent=2,
+            )
         with open(artifact_dir / "label_mappings.json", "w", encoding="utf-8") as file:
-            json.dump({"category_level_1": map_l1, "category_level_2": map_l2}, file, indent=2)
+            json.dump(
+                {"category_level_1": map_l1, "category_level_2": map_l2}, file, indent=2
+            )
 
-        predictor = BertPredictor(artifact_dir, test_csv, batch_size=max(cfg["batch_size"] * 2, 16))
+        predictor = BertPredictor(
+            artifact_dir, test_csv, batch_size=max(cfg["batch_size"] * 2, 16)
+        )
         with open(model_path, "wb") as file:
             pickle.dump(predictor, file)
 

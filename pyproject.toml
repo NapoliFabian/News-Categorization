@@ -19,12 +19,32 @@ requires-python = "~=3.11.0"
 
 
 [tool.ruff]
-line-length = 99
+line-length = 88
 src = ["news_categorization"]
 include = ["pyproject.toml", "news_categorization/**/*.py"]
+indent-width = 4 #indentation level
+output-format = "grouped"
+show-fixes = true
+
+[tool.ruff.analyze]
+detect-string-imports = true
+direction = "dependencies"
+
+[tool.ruff.format]
+docstring-code-format = true
+docstring-code-line-length = "dynamic"
 
 [tool.ruff.lint]
-extend-select = ["I"]  # Add import sorting
+select = [
+    "I",   # Sort and organize imports consistently.
+    "B",   # Detect potential bugs and common programming pitfalls using flake8-bugbear.
+    "Q",   # Enforce consistent quotation mark usage with flake8-quotes.
+    "E",   # Check for pycodestyle errors.
+    "F",   # Detect Python errors, such as undefined or unused variables and imports.
+    "UP",  # Identify opportunities to modernize Python syntax and use newer language features.
+    "SIM", # Detect code that can be simplified for better readability and maintainability.
+]
+
 
 [tool.ruff.lint.isort]
 known-first-party = ["news_categorization"]

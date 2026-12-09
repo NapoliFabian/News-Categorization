@@ -1,11 +1,11 @@
 import argparse
-import re
 from pathlib import Path
+import re
 
 import nltk
-import pandas as pd
 from nltk.corpus import stopwords, wordnet
 from nltk.stem import WordNetLemmatizer
+import pandas as pd
 
 
 def get_default_repo_root() -> Path:
@@ -58,12 +58,18 @@ def normalize_text(
 
     if lemmatizer_type == "wordnet":
         if lemmatizer is None:
-            raise ValueError("WordNetLemmatizer instance is required when lemmatizer_type='wordnet'.")
+            raise ValueError(
+                "WordNetLemmatizer instance is required when lemmatizer_type='wordnet'."
+            )
         pos_tags = nltk.pos_tag(tokens)
-        lemmas = [lemmatizer.lemmatize(tok, get_wordnet_pos(tag)) for tok, tag in pos_tags]
+        lemmas = [
+            lemmatizer.lemmatize(tok, get_wordnet_pos(tag)) for tok, tag in pos_tags
+        ]
         return " ".join(lemmas)
 
-    raise ValueError(f"Unsupported lemmatizer type: '{lemmatizer_type}'. Choose from 'none', 'wordnet'.")
+    raise ValueError(
+        f"Unsupported lemmatizer type: '{lemmatizer_type}'. Choose from 'none', 'wordnet'."
+    )
 
 
 def normalize_dataset(
@@ -75,7 +81,9 @@ def normalize_dataset(
 ) -> pd.DataFrame:
     """Normalize the target text column on a dataset DataFrame."""
     if text_col not in df.columns:
-        raise ValueError(f"Column '{text_col}' not found in dataset. Available columns: {list(df.columns)}")
+        raise ValueError(
+            f"Column '{text_col}' not found in dataset. Available columns: {list(df.columns)}"
+        )
 
     out_df = df.copy()
     out_df[text_col] = out_df[text_col].apply(
@@ -111,9 +119,15 @@ def run_normalization(
     train_df = pd.read_csv(train_input)
     test_df = pd.read_csv(test_input)
 
-    print(f"Normalizing text with lemmatizer='{lemmatizer_type}' on column '{text_col}'...")
-    norm_train_df = normalize_dataset(train_df, text_col, stop_words, lemmatizer_type, lemmatizer)
-    norm_test_df = normalize_dataset(test_df, text_col, stop_words, lemmatizer_type, lemmatizer)
+    print(
+        f"Normalizing text with lemmatizer='{lemmatizer_type}' on column '{text_col}'..."
+    )
+    norm_train_df = normalize_dataset(
+        train_df, text_col, stop_words, lemmatizer_type, lemmatizer
+    )
+    norm_test_df = normalize_dataset(
+        test_df, text_col, stop_words, lemmatizer_type, lemmatizer
+    )
 
     output_dir.mkdir(parents=True, exist_ok=True)
     train_out = output_dir / "train.csv"

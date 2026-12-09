@@ -1,7 +1,7 @@
 import argparse
 import json
-import pickle
 from pathlib import Path
+import pickle
 
 import numpy as np
 import pandas as pd
@@ -53,7 +53,9 @@ def run_featurization(
     if not test_input.exists():
         raise FileNotFoundError(f"Test input file not found: {test_input}")
     if max_features <= 0:
-        raise ValueError(f"max_features must be a positive integer, got {max_features}.")
+        raise ValueError(
+            f"max_features must be a positive integer, got {max_features}."
+        )
 
     print(f"Loading normalized train set from: {train_input}")
     print(f"Loading normalized test set from:  {test_input}")
@@ -63,7 +65,9 @@ def run_featurization(
     required_cols = [text_col, level_1_col, level_2_col]
     for col in required_cols:
         if col not in train_df.columns or col not in test_df.columns:
-            raise ValueError(f"Required column '{col}' must be present in both train and test datasets.")
+            raise ValueError(
+                f"Required column '{col}' must be present in both train and test datasets."
+            )
 
     train_texts = train_df[text_col].fillna("").astype(str).tolist()
     test_texts = test_df[text_col].fillna("").astype(str).tolist()
@@ -113,7 +117,9 @@ def run_featurization(
         pickle.dump(encoder_l2, f)
 
     # Cast numpy indices to native Python int for JSON serialization
-    serializable_vocab = {str(term): int(idx) for term, idx in vectorizer.vocabulary_.items()}
+    serializable_vocab = {
+        str(term): int(idx) for term, idx in vectorizer.vocabulary_.items()
+    }
     vocab_path = out_dir / "vocabulary.json"
     with open(vocab_path, "w", encoding="utf-8") as f:
         json.dump(serializable_vocab, f, indent=2, sort_keys=True)
@@ -129,7 +135,9 @@ def run_featurization(
     print(f"Saved train TF-IDF matrix {x_train.shape} to: {train_matrix_path}")
     print(f"Saved test TF-IDF matrix  {x_test.shape} to: {test_matrix_path}")
     print(f"Saved fitted vectorizer to: {vectorizer_path}")
-    print(f"Saved vocabulary mapping ({len(serializable_vocab)} terms) to: {vocab_path}")
+    print(
+        f"Saved vocabulary mapping ({len(serializable_vocab)} terms) to: {vocab_path}"
+    )
     print(
         f"Encoded '{level_1_col}' ({len(encoder_l1.classes_)} classes) and "
         f"'{level_2_col}' ({len(encoder_l2.classes_)} classes) to: {out_dir}"

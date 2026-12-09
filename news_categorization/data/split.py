@@ -1,5 +1,6 @@
 import argparse
 from pathlib import Path
+
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
@@ -27,7 +28,9 @@ def merge_title_into_content(df: pd.DataFrame) -> pd.DataFrame:
         print("Warning: 'content' column not found; copying 'title' into 'content'.")
         df["content"] = df["title"].fillna("").astype(str).str.strip()
     elif not has_content:
-        raise ValueError("Dataset must contain 'content' (and optionally 'title') column.")
+        raise ValueError(
+            "Dataset must contain 'content' (and optionally 'title') column."
+        )
 
     return df
 
@@ -46,14 +49,18 @@ def split_dataset(
 
     df = pd.read_csv(input_csv)
     if stratify_col not in df.columns:
-        raise ValueError(f"Stratification column '{stratify_col}' not found in dataset.")
+        raise ValueError(
+            f"Stratification column '{stratify_col}' not found in dataset."
+        )
 
     df = merge_title_into_content(df)
 
     # Drop rows with missing stratification labels so train_test_split can stratify cleanly
     null_targets = int(df[stratify_col].isna().sum())
     if null_targets > 0:
-        print(f"Warning: dropping {null_targets} rows with missing '{stratify_col}' before stratified split.")
+        print(
+            f"Warning: dropping {null_targets} rows with missing '{stratify_col}' before stratified split."
+        )
         df = df.dropna(subset=[stratify_col]).copy()
 
     # Check minimum class count required for stratified splitting
@@ -65,8 +72,14 @@ def split_dataset(
             f"but found {len(rare_classes)} classes with <2 samples: {rare_classes.to_dict()}"
         )
 
-    effective_test_size = test_size if test_size is not None else round(1.0 - train_size, 10)
-    if train_size <= 0 or effective_test_size <= 0 or (train_size + effective_test_size) > 1.000001:
+    effective_test_size = (
+        test_size if test_size is not None else round(1.0 - train_size, 10)
+    )
+    if (
+        train_size <= 0
+        or effective_test_size <= 0
+        or (train_size + effective_test_size) > 1.000001
+    ):
         raise ValueError(
             f"Invalid split sizes: train_size={train_size}, test_size={effective_test_size}. "
             "Values must be positive and sum to at most 1.0."

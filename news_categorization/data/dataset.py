@@ -1,5 +1,6 @@
 import argparse
 from pathlib import Path
+
 import pandas as pd
 
 URL = "https://zenodo.org/record/7394851/files/MN-DS-news-classification.csv?download=1"
@@ -23,11 +24,15 @@ def main(force: bool = False) -> None:
     df = pd.read_csv(URL)
 
     df.to_csv(output_path, index=False)
-    print(f"Dataset saved in: {output_path} (rows: {len(df)}, columns: {len(df.columns)})")
+    print(
+        f"Dataset saved in: {output_path} (rows: {len(df)}, columns: {len(df.columns)})"
+    )
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Scarica il dataset MN-DS in data/raw/.")
+    parser = argparse.ArgumentParser(
+        description="Scarica il dataset MN-DS in data/raw/."
+    )
     parser.add_argument(
         "--force",
         action="store_true",

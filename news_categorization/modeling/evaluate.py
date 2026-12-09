@@ -1,14 +1,14 @@
 import argparse
 import json
-import pickle
 from pathlib import Path
+import pickle
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import yaml
 from scipy import sparse
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, recall_score
+import yaml
 
 BERT_NAMES = {"bert", "bert_uncased", "bert_base", "bert-base-uncased"}
 TEXT_NAMES = BERT_NAMES | {"lstm"}
@@ -26,9 +26,10 @@ def load_params(path: Path) -> dict:
 
 
 def is_text_model(model_path: Path) -> bool:
-    return model_path.stem.lower() in TEXT_NAMES or (
-        model_path.parent / model_path.stem / "label_mappings.json"
-    ).exists()
+    return (
+        model_path.stem.lower() in TEXT_NAMES
+        or (model_path.parent / model_path.stem / "label_mappings.json").exists()
+    )
 
 
 def experiment_context(model_path: Path, features_dir: Path, params: dict):
@@ -41,7 +42,9 @@ def experiment_context(model_path: Path, features_dir: Path, params: dict):
     feature = features_dir.name
     dimension = feature.rsplit("_", 1)[-1]
     if not dimension.isdigit():
-        dimension = str(params.get("featurization", {}).get("tfidf_max_features", feature))
+        dimension = str(
+            params.get("featurization", {}).get("tfidf_max_features", feature)
+        )
     lemmatizer = str(
         params.get("evaluation", {}).get("lemmatizer")
         or params.get("normalization", {}).get("lemmatizer")
@@ -55,7 +58,9 @@ def experiment_context(model_path: Path, features_dir: Path, params: dict):
 def load_text_test_data(model_path: Path, params: dict, root: Path):
     model_name = "bert" if model_path.stem.lower() in BERT_NAMES else "lstm"
     configured = params.get("training", {}).get(model_name, {}).get("test_csv")
-    test_csv = Path(configured) if configured else root / "data" / "interim" / "test.csv"
+    test_csv = (
+        Path(configured) if configured else root / "data" / "interim" / "test.csv"
+    )
     if not test_csv.is_absolute():
         test_csv = root / test_csv
     if not test_csv.exists():
@@ -73,24 +78,46 @@ def load_text_test_data(model_path: Path, params: dict, root: Path):
     with mapping_path.open(encoding="utf-8") as file:
         mappings = json.load(file)
 
-    y1 = frame["category_level_1"].astype(str).map(mappings["category_level_1"]).fillna(-1).to_numpy(dtype=np.int64)
-    y2 = frame["category_level_2"].astype(str).map(mappings["category_level_2"]).fillna(-1).to_numpy(dtype=np.int64)
+    y1 = (
+        frame["category_level_1"]
+        .astype(str)
+        .map(mappings["category_level_1"])
+        .fillna(-1)
+        .to_numpy(dtype=np.int64)
+    )
+    y2 = (
+        frame["category_level_2"]
+        .astype(str)
+        .map(mappings["category_level_2"])
+        .fillna(-1)
+        .to_numpy(dtype=np.int64)
+    )
     valid = (y1 >= 0) & (y2 >= 0)
     if not valid.all():
-        print(f"Filtering {int((~valid).sum())} test samples with labels unseen during training.")
+        print(
+            f"Filtering {int((~valid).sum())} test samples with labels unseen during training."
+        )
         frame, y1, y2 = frame.loc[valid].reset_index(drop=True), y1[valid], y2[valid]
     if len(frame) == 0:
-        raise ValueError("No test samples remain after aligning labels to the model mappings.")
+        raise ValueError(
+            "No test samples remain after aligning labels to the model mappings."
+        )
     return frame, y1, y2, mappings
 
 
 def level_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
     return {
         "accuracy": float(accuracy_score(y_true, y_pred)),
-        "recall_macro": float(recall_score(y_true, y_pred, average="macro", zero_division=0)),
-        "recall_weighted": float(recall_score(y_true, y_pred, average="weighted", zero_division=0)),
+        "recall_macro": float(
+            recall_score(y_true, y_pred, average="macro", zero_division=0)
+        ),
+        "recall_weighted": float(
+            recall_score(y_true, y_pred, average="weighted", zero_division=0)
+        ),
         "f1_macro": float(f1_score(y_true, y_pred, average="macro", zero_division=0)),
-        "f1_weighted": float(f1_score(y_true, y_pred, average="weighted", zero_division=0)),
+        "f1_weighted": float(
+            f1_score(y_true, y_pred, average="weighted", zero_division=0)
+        ),
     }
 
 
@@ -99,27 +126,57 @@ def joint_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
     pred_pairs = np.array([f"{a}_{b}" for a, b in y_pred])
     return {
         "exact_accuracy": float(np.mean(np.all(y_true == y_pred, axis=1))),
-        "exact_recall_macro": float(recall_score(true_pairs, pred_pairs, average="macro", zero_division=0)),
-        "exact_recall_weighted": float(recall_score(true_pairs, pred_pairs, average="weighted", zero_division=0)),
-        "exact_f1_macro": float(f1_score(true_pairs, pred_pairs, average="macro", zero_division=0)),
-        "exact_f1_weighted": float(f1_score(true_pairs, pred_pairs, average="weighted", zero_division=0)),
+        "exact_recall_macro": float(
+            recall_score(true_pairs, pred_pairs, average="macro", zero_division=0)
+        ),
+        "exact_recall_weighted": float(
+            recall_score(true_pairs, pred_pairs, average="weighted", zero_division=0)
+        ),
+        "exact_f1_macro": float(
+            f1_score(true_pairs, pred_pairs, average="macro", zero_division=0)
+        ),
+        "exact_f1_weighted": float(
+            f1_score(true_pairs, pred_pairs, average="weighted", zero_division=0)
+        ),
     }
 
 
-def save_plots(metrics: dict, y_true: np.ndarray, y_pred: np.ndarray, output_dir: Path, name: str):
+def save_plots(
+    metrics: dict, y_true: np.ndarray, y_pred: np.ndarray, output_dir: Path, name: str
+):
     labels = ["Accuracy", "Recall (weighted)", "F1 (weighted)"]
     values = [
-        [metrics["category_level_1"]["accuracy"], metrics["category_level_1"]["recall_weighted"], metrics["category_level_1"]["f1_weighted"]],
-        [metrics["category_level_2"]["accuracy"], metrics["category_level_2"]["recall_weighted"], metrics["category_level_2"]["f1_weighted"]],
-        [metrics["joint_exact"]["exact_accuracy"], metrics["joint_exact"]["exact_recall_weighted"], metrics["joint_exact"]["exact_f1_weighted"]],
+        [
+            metrics["category_level_1"]["accuracy"],
+            metrics["category_level_1"]["recall_weighted"],
+            metrics["category_level_1"]["f1_weighted"],
+        ],
+        [
+            metrics["category_level_2"]["accuracy"],
+            metrics["category_level_2"]["recall_weighted"],
+            metrics["category_level_2"]["f1_weighted"],
+        ],
+        [
+            metrics["joint_exact"]["exact_accuracy"],
+            metrics["joint_exact"]["exact_recall_weighted"],
+            metrics["joint_exact"]["exact_f1_weighted"],
+        ],
     ]
     x, width = np.arange(len(labels)), 0.25
     fig, ax = plt.subplots(figsize=(9, 5))
-    for offset, row, label in zip((-width, 0, width), values, ("Level 1", "Level 2", "Joint exact")):
+    for offset, row, label in zip(
+        (-width, 0, width), values, ("Level 1", "Level 2", "Joint exact")
+    ):
         bars = ax.bar(x + offset, row, width, label=label)
         for bar in bars:
-            ax.annotate(f"{bar.get_height():.3f}", (bar.get_x() + bar.get_width() / 2, bar.get_height()),
-                        xytext=(0, 3), textcoords="offset points", ha="center", fontsize=8)
+            ax.annotate(
+                f"{bar.get_height():.3f}",
+                (bar.get_x() + bar.get_width() / 2, bar.get_height()),
+                xytext=(0, 3),
+                textcoords="offset points",
+                ha="center",
+                fontsize=8,
+            )
     ax.set(title=f"Evaluation metrics - {name}", ylabel="Score", ylim=(0, 1.05))
     ax.set_xticks(x, labels)
     ax.grid(axis="y", linestyle="--", alpha=0.4)
@@ -141,19 +198,29 @@ def save_plots(metrics: dict, y_true: np.ndarray, y_pred: np.ndarray, output_dir
         fig, ax = plt.subplots(figsize=(8, 7))
         image = ax.imshow(matrix, interpolation="nearest", cmap="Blues")
         fig.colorbar(image, ax=ax)
-        ax.set(title=f"Confusion matrix - {level} ({name})", xlabel="Predicted label ID", ylabel="True label ID")
-        ax.set_xticks(np.arange(len(classes)), classes, rotation=45, ha="right", fontsize=8)
+        ax.set(
+            title=f"Confusion matrix - {level} ({name})",
+            xlabel="Predicted label ID",
+            ylabel="True label ID",
+        )
+        ax.set_xticks(
+            np.arange(len(classes)), classes, rotation=45, ha="right", fontsize=8
+        )
         ax.set_yticks(np.arange(len(classes)), classes, fontsize=8)
         fig.tight_layout()
         fig.savefig(output_dir / f"confusion_matrix_{level}.png", dpi=150)
         plt.close(fig)
 
 
-def log_to_mlflow(metrics: dict, report_dir: Path, experiment: str, train_run: str, params: dict):
+def log_to_mlflow(
+    metrics: dict, report_dir: Path, experiment: str, train_run: str, params: dict
+):
     import dagshub
     import mlflow
-    
-    dagshub.init(repo_owner="NapoliFabian", repo_name="News-Categorization", mlflow=True)
+
+    dagshub.init(
+        repo_owner="NapoliFabian", repo_name="News-Categorization", mlflow=True
+    )
     mlflow.set_experiment(experiment)
     target_id = None
     if params.get("evaluation", {}).get("attach_to_train_run", True):
@@ -170,21 +237,41 @@ def log_to_mlflow(metrics: dict, report_dir: Path, experiment: str, train_run: s
                 if runs:
                     target_id = runs[0].info.run_id
         except Exception as exc:
-            print(f"Could not find training run ({exc}); starting a new evaluation run.")
+            print(
+                f"Could not find training run ({exc}); starting a new evaluation run."
+            )
 
-    run = mlflow.start_run(run_id=target_id) if target_id else mlflow.start_run(run_name=f"eval_{metrics['model_name']}")
+    run = (
+        mlflow.start_run(run_id=target_id)
+        if target_id
+        else mlflow.start_run(run_name=f"eval_{metrics['model_name']}")
+    )
     with run:
-        mlflow.log_params({"eval_model_name": metrics["model_name"], "n_test_samples": metrics["n_test_samples"]})
+        mlflow.log_params(
+            {
+                "eval_model_name": metrics["model_name"],
+                "n_test_samples": metrics["n_test_samples"],
+            }
+        )
         for section in ("category_level_1", "category_level_2", "joint_exact"):
-            mlflow.log_metrics({f"eval.{section}.{key}": float(value) for key, value in metrics[section].items()})
+            mlflow.log_metrics(
+                {
+                    f"eval.{section}.{key}": float(value)
+                    for key, value in metrics[section].items()
+                }
+            )
         mlflow.log_artifacts(str(report_dir), artifact_path="evaluation_report")
 
 
-def run_evaluation(model_path: Path, features_dir: Path, reports_dir: Path, params: dict):
+def run_evaluation(
+    model_path: Path, features_dir: Path, reports_dir: Path, params: dict
+):
     root = repo_root()
     if not model_path.is_file():
         raise FileNotFoundError(f"Model not found: {model_path}")
-    model_name, dimension, lemmatizer, experiment, train_run = experiment_context(model_path, features_dir, params)
+    model_name, dimension, lemmatizer, experiment, train_run = experiment_context(
+        model_path, features_dir, params
+    )
     with model_path.open("rb") as file:
         model = pickle.load(file)
 
@@ -193,19 +280,28 @@ def run_evaluation(model_path: Path, features_dir: Path, reports_dir: Path, para
         x_test, y1, y2, mappings = load_text_test_data(model_path, params, root)
         predictions = model.predict(x_test)
     else:
-        paths = [features_dir / name for name in ("x_test.npz", "y_test_l1.npy", "y_test_l2.npy")]
+        paths = [
+            features_dir / name
+            for name in ("x_test.npz", "y_test_l1.npy", "y_test_l2.npy")
+        ]
         for path in paths:
             if not path.is_file():
                 raise FileNotFoundError(f"Test artifact not found: {path}")
         x_test = sparse.load_npz(paths[0])
         y1, y2 = np.load(paths[1]), np.load(paths[2])
         mappings_path = features_dir / "label_mappings.json"
-        mappings = json.loads(mappings_path.read_text(encoding="utf-8")) if mappings_path.exists() else None
+        mappings = (
+            json.loads(mappings_path.read_text(encoding="utf-8"))
+            if mappings_path.exists()
+            else None
+        )
         predictions = model.predict(x_test)
 
     predictions = np.asarray(predictions)
     if predictions.ndim != 2 or predictions.shape != (len(y1), 2):
-        raise ValueError(f"Expected predictions with shape ({len(y1)}, 2), got {predictions.shape}.")
+        raise ValueError(
+            f"Expected predictions with shape ({len(y1)}, 2), got {predictions.shape}."
+        )
     truth = np.column_stack((y1, y2))
     metrics = {
         "model_name": model_path.stem,
@@ -229,20 +325,33 @@ def run_evaluation(model_path: Path, features_dir: Path, reports_dir: Path, para
     log_to_mlflow(metrics, report_dir, experiment, train_run, params)
 
     print("=== Evaluation results ===")
-    for title, section in (("Level 1", "category_level_1"), ("Level 2", "category_level_2")):
+    for title, section in (
+        ("Level 1", "category_level_1"),
+        ("Level 2", "category_level_2"),
+    ):
         result = metrics[section]
-        print(f"{title} -> Acc: {result['accuracy']:.4f} | Recall (weighted): {result['recall_weighted']:.4f} | F1 (weighted): {result['f1_weighted']:.4f}")
+        print(
+            f"{title} -> Acc: {result['accuracy']:.4f} | Recall (weighted): {result['recall_weighted']:.4f} | F1 (weighted): {result['f1_weighted']:.4f}"
+        )
     result = metrics["joint_exact"]
-    print(f"Joint Exact -> Acc: {result['exact_accuracy']:.4f} | Recall (weighted): {result['exact_recall_weighted']:.4f} | F1 (weighted): {result['exact_f1_weighted']:.4f}")
+    print(
+        f"Joint Exact -> Acc: {result['exact_accuracy']:.4f} | Recall (weighted): {result['exact_recall_weighted']:.4f} | F1 (weighted): {result['exact_f1_weighted']:.4f}"
+    )
     print(f"Reports saved to: {report_dir}")
     return report_dir
 
 
 def main():
     root = repo_root()
-    parser = argparse.ArgumentParser(description="Evaluate a trained news classification model.")
-    parser.add_argument("--model-path", type=Path, default=root / "models/logistic_regression.pkl")
-    parser.add_argument("--features-dir", type=Path, default=root / "data/processed/TFIDF_5000")
+    parser = argparse.ArgumentParser(
+        description="Evaluate a trained news classification model."
+    )
+    parser.add_argument(
+        "--model-path", type=Path, default=root / "models/logistic_regression.pkl"
+    )
+    parser.add_argument(
+        "--features-dir", type=Path, default=root / "data/processed/TFIDF_5000"
+    )
     parser.add_argument("--reports-dir", type=Path, default=root / "reports")
     parser.add_argument("--params-file", type=Path, default=root / "params.yaml")
     parser.add_argument("--lemmatizer", type=str, default=None)
