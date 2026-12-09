@@ -66,23 +66,38 @@ stages:
         - featurization.tfidf_max_features
         - models
       outs:
-        - models/${item}_TFIDF_${featurization.tfidf_max_features}.pkl
-        - models/${item}_TFIDF_${featurization.tfidf_max_features}_metadata.json
+        - models/${item}.pkl
 
+  training_bert:
+    cmd: >-
+      python -m news_categorization.modeling.train
+      --model-type bert
+      --models-dir models
+      --params-file params.yaml
+
+    deps:
+      - news_categorization/modeling/train.py
+      - news_categorization/models/bert.py
+      - data/interim/train.csv
+      - params.yaml
+
+    outs:
+      - models/bert_uncased.pkl
+      - models/bert_uncased/
   evaluation:
     foreach: ${models}
     do:
       cmd: >-
         python -m news_categorization.modeling.evaluate
-        --model-path models/${item}_TFIDF_${featurization.tfidf_max_features}.pkl
+        --model-path models/${item}.pkl
         --features-dir data/processed/TFIDF_${featurization.tfidf_max_features}
         --reports-dir reports
       deps:
         - news_categorization/modeling/evaluate.py
-        - models/${item}_TFIDF_${featurization.tfidf_max_features}.pkl
+        - models/${item}.pkl
         - data/processed/TFIDF_${featurization.tfidf_max_features}
       params:
         - featurization.tfidf_max_features
         - models
       outs:
-        - reports/${item}_TFIDF_${featurization.tfidf_max_features}
+        - reports/${item}

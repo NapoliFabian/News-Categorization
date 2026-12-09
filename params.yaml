@@ -12,7 +12,8 @@ featurization:
 models:
   - logistic_regression
   - random_forest
-# - bert
+  - knn
+  #- bert
   
 training:
   max_iter: 1000
@@ -35,3 +36,9 @@ training:
     loss_weight_l1: 1.0
     loss_weight_l2: 1.0
     use_class_weights: true
+
+  knn:
+    n_neighbors: 5
+    weights: distance
+    metric: cosine
+    n_jobs: -1

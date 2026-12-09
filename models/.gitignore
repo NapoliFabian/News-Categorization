@@ -12,3 +12,4 @@
 /bert_TFIDF_5000_metadata.json
 *.pkl
 /bert_TFIDF_5000
+/bert_uncased
