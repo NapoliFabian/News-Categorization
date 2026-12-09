@@ -101,3 +101,22 @@ stages:
         - models
       outs:
         - reports/${item}
+
+  evaluation_bert:
+    cmd: >-
+      python -m news_categorization.modeling.evaluate
+      --model-path models/bert_uncased.pkl
+      --reports-dir reports
+      --params-file params.yaml
+
+    deps:
+      - news_categorization/modeling/evaluate.py
+      - models/bert_uncased.pkl
+      - models/bert_uncased/
+      - data/interim/test.csv
+
+    params:
+      - training.bert
+
+    outs:
+      - reports/bert_uncased
