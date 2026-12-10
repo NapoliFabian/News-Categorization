@@ -1,0 +1,313 @@
+{
+    "success": false,
+    "statistics": {
+        "evaluated_expectations": 23,
+        "successful_expectations": 22,
+        "unsuccessful_expectations": 1,
+        "success_percent": 95.65217391304348
+    },
+    "expectations": [
+        {
+            "expectation_type": "expect_column_to_exist",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "data_id"
+            },
+            "result": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_not_be_null",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "data_id"
+            },
+            "result": {
+                "element_count": 10917,
+                "unexpected_count": 0,
+                "unexpected_percent": 0.0,
+                "partial_unexpected_list": [],
+                "partial_unexpected_counts": [],
+                "partial_unexpected_index_list": []
+            }
+        },
+        {
+            "expectation_type": "expect_column_to_exist",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "id"
+            },
+            "result": {}
+        },
+        {
+            "expectation_type": "expect_column_to_exist",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "date"
+            },
+            "result": {}
+        },
+        {
+            "expectation_type": "expect_column_to_exist",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "source"
+            },
+            "result": {}
+        },
+        {
+            "expectation_type": "expect_column_to_exist",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "title"
+            },
+            "result": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_not_be_null",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "title"
+            },
+            "result": {
+                "element_count": 10917,
+                "unexpected_count": 0,
+                "unexpected_percent": 0.0,
+                "partial_unexpected_list": [],
+                "partial_unexpected_counts": [],
+                "partial_unexpected_index_list": []
+            }
+        },
+        {
+            "expectation_type": "expect_column_values_to_not_match_regex",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "title",
+                "regex": "^\\s*$"
+            },
+            "result": {
+                "element_count": 10917,
+                "unexpected_count": 0,
+                "unexpected_percent": 0.0,
+                "partial_unexpected_list": [],
+                "missing_count": 0,
+                "missing_percent": 0.0,
+                "unexpected_percent_total": 0.0,
+                "unexpected_percent_nonmissing": 0.0,
+                "partial_unexpected_counts": [],
+                "partial_unexpected_index_list": []
+            }
+        },
+        {
+            "expectation_type": "expect_column_to_exist",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "content"
+            },
+            "result": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_not_be_null",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "content"
+            },
+            "result": {
+                "element_count": 10917,
+                "unexpected_count": 0,
+                "unexpected_percent": 0.0,
+                "partial_unexpected_list": [],
+                "partial_unexpected_counts": [],
+                "partial_unexpected_index_list": []
+            }
+        },
+        {
+            "expectation_type": "expect_column_values_to_not_match_regex",
+            "success": false,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "content",
+                "regex": "^\\s*$"
+            },
+            "result": {
+                "element_count": 10917,
+                "unexpected_count": 1,
+                "unexpected_percent": 0.009160025648071815,
+                "partial_unexpected_list": [
+                    "\n\n"
+                ],
+                "missing_count": 0,
+                "missing_percent": 0.0,
+                "unexpected_percent_total": 0.009160025648071815,
+                "unexpected_percent_nonmissing": 0.009160025648071815,
+                "partial_unexpected_counts": [
+                    {
+                        "value": "\n\n",
+                        "count": 1
+                    }
+                ],
+                "partial_unexpected_index_list": [
+                    6528
+                ]
+            }
+        },
+        {
+            "expectation_type": "expect_column_to_exist",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "author"
+            },
+            "result": {}
+        },
+        {
+            "expectation_type": "expect_column_to_exist",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "url"
+            },
+            "result": {}
+        },
+        {
+            "expectation_type": "expect_column_to_exist",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "published"
+            },
+            "result": {}
+        },
+        {
+            "expectation_type": "expect_column_to_exist",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "published_utc"
+            },
+            "result": {}
+        },
+        {
+            "expectation_type": "expect_column_to_exist",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "collection_utc"
+            },
+            "result": {}
+        },
+        {
+            "expectation_type": "expect_column_to_exist",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "category_level_1"
+            },
+            "result": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_not_be_null",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "category_level_1"
+            },
+            "result": {
+                "element_count": 10917,
+                "unexpected_count": 0,
+                "unexpected_percent": 0.0,
+                "partial_unexpected_list": [],
+                "partial_unexpected_counts": [],
+                "partial_unexpected_index_list": []
+            }
+        },
+        {
+            "expectation_type": "expect_column_values_to_not_match_regex",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "category_level_1",
+                "regex": "^\\s*$"
+            },
+            "result": {
+                "element_count": 10917,
+                "unexpected_count": 0,
+                "unexpected_percent": 0.0,
+                "partial_unexpected_list": [],
+                "missing_count": 0,
+                "missing_percent": 0.0,
+                "unexpected_percent_total": 0.0,
+                "unexpected_percent_nonmissing": 0.0,
+                "partial_unexpected_counts": [],
+                "partial_unexpected_index_list": []
+            }
+        },
+        {
+            "expectation_type": "expect_column_to_exist",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "category_level_2"
+            },
+            "result": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_not_be_null",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "category_level_2"
+            },
+            "result": {
+                "element_count": 10917,
+                "unexpected_count": 0,
+                "unexpected_percent": 0.0,
+                "partial_unexpected_list": [],
+                "partial_unexpected_counts": [],
+                "partial_unexpected_index_list": []
+            }
+        },
+        {
+            "expectation_type": "expect_column_values_to_not_match_regex",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "column": "category_level_2",
+                "regex": "^\\s*$"
+            },
+            "result": {
+                "element_count": 10917,
+                "unexpected_count": 0,
+                "unexpected_percent": 0.0,
+                "partial_unexpected_list": [],
+                "missing_count": 0,
+                "missing_percent": 0.0,
+                "unexpected_percent_total": 0.0,
+                "unexpected_percent_nonmissing": 0.0,
+                "partial_unexpected_counts": [],
+                "partial_unexpected_index_list": []
+            }
+        },
+        {
+            "expectation_type": "expect_table_row_count_to_be_between",
+            "success": true,
+            "kwargs": {
+                "batch_id": "news_dataset_pandas_source-news_dataset_dataframe",
+                "min_value": 1
+            },
+            "result": {
+                "observed_value": 10917
+            }
+        }
+    ],
+    "result_url": null
+}
