@@ -128,8 +128,8 @@ stages:
     outs:
     - path: data/processed/TFIDF_5000
       hash: md5
-      md5: 500a5e32db509f3a74e3bc53b52b921b.dir
-      size: 17636260
+      md5: 615807eef81d9a814c6224f6e68b3a74.dir
+      size: 17636516
       nfiles: 11
   training@logistic_regression:
     cmd: python -m news_categorization.modeling.train --model-type 
@@ -138,8 +138,8 @@ stages:
     deps:
     - path: data/processed/TFIDF_5000
       hash: md5
-      md5: 500a5e32db509f3a74e3bc53b52b921b.dir
-      size: 17636260
+      md5: 615807eef81d9a814c6224f6e68b3a74.dir
+      size: 17636516
       nfiles: 11
     - path: news_categorization/modeling/train.py
       hash: md5
@@ -155,8 +155,8 @@ stages:
     outs:
     - path: models/logistic_regression.pkl
       hash: md5
-      md5: be659c6913f73d58542926b7b2c231c2
-      size: 5043152
+      md5: fd3f70a39736f85efeb487ab05882e62
+      size: 5043154
   evaluation@logistic_regression:
     cmd: python -m news_categorization.modeling.evaluate --model-path 
       models/logistic_regression.pkl --features-dir data/processed/TFIDF_5000 
@@ -164,13 +164,13 @@ stages:
     deps:
     - path: data/processed/TFIDF_5000
       hash: md5
-      md5: 500a5e32db509f3a74e3bc53b52b921b.dir
-      size: 17636260
+      md5: 615807eef81d9a814c6224f6e68b3a74.dir
+      size: 17636516
       nfiles: 11
     - path: models/logistic_regression.pkl
       hash: md5
-      md5: be659c6913f73d58542926b7b2c231c2
-      size: 5043152
+      md5: fd3f70a39736f85efeb487ab05882e62
+      size: 5043154
     - path: news_categorization/modeling/evaluate.py
       hash: md5
       md5: 1225a309cc19d747f76f6a08a1b85939
@@ -185,8 +185,8 @@ stages:
     outs:
     - path: reports/logistic_regression
       hash: md5
-      md5: 2bcc3144cf2f0b50ba20db7d0d1ae48e.dir
-      size: 156387
+      md5: cdd526b4ad347f47ca60d936011f02b8.dir
+      size: 151972
       nfiles: 4
   training@random_forest:
     cmd: python -m news_categorization.modeling.train --model-type random_forest
@@ -194,8 +194,8 @@ stages:
     deps:
     - path: data/processed/TFIDF_5000
       hash: md5
-      md5: 500a5e32db509f3a74e3bc53b52b921b.dir
-      size: 17636260
+      md5: 615807eef81d9a814c6224f6e68b3a74.dir
+      size: 17636516
       nfiles: 11
     - path: news_categorization/modeling/train.py
       hash: md5
@@ -211,8 +211,8 @@ stages:
     outs:
     - path: models/random_forest.pkl
       hash: md5
-      md5: afed23c40a8f11cc82bb87dca1aa4de2
-      size: 579503131
+      md5: 8fe2ca138dec4f9e0b178365d22b27ae
+      size: 579740797
   evaluation@random_forest:
     cmd: python -m news_categorization.modeling.evaluate --model-path 
       models/random_forest.pkl --features-dir data/processed/TFIDF_5000 
