@@ -1,0 +1,16 @@
+{
+    "model_type": "logistic_regression",
+    "n_articles": 3276,
+    "n_words_modified": 46959,
+    "level_1_consistency": 0.9804639804639804,
+    "level_2_consistency": 0.9694749694749695,
+    "joint_consistency": 0.9526862026862026,
+    "original_category_level_1_accuracy": 0.7741147741147741,
+    "original_category_level_1_f1_weighted": 0.7736149966863028,
+    "typo_category_level_1_accuracy": 0.7741147741147741,
+    "typo_category_level_1_f1_weighted": 0.7733597204482698,
+    "original_category_level_2_accuracy": 0.6382783882783882,
+    "original_category_level_2_f1_weighted": 0.6298310672219403,
+    "typo_category_level_2_accuracy": 0.6388888888888888,
+    "typo_category_level_2_f1_weighted": 0.6300237740530908
+}

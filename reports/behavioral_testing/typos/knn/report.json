@@ -1,0 +1,16 @@
+{
+    "model_type": "knn",
+    "n_articles": 3276,
+    "n_words_modified": 46959,
+    "level_1_consistency": 0.9688644688644689,
+    "level_2_consistency": 0.942002442002442,
+    "joint_consistency": 0.9313186813186813,
+    "original_category_level_1_accuracy": 0.710927960927961,
+    "original_category_level_1_f1_weighted": 0.7085387196475653,
+    "typo_category_level_1_accuracy": 0.7081807081807082,
+    "typo_category_level_1_f1_weighted": 0.7060695481333872,
+    "original_category_level_2_accuracy": 0.5235042735042735,
+    "original_category_level_2_f1_weighted": 0.5144684237288404,
+    "typo_category_level_2_accuracy": 0.5198412698412699,
+    "typo_category_level_2_f1_weighted": 0.5103913709468516
+}
