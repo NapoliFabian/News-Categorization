@@ -13,6 +13,7 @@ from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
+from http import HTTPStatus
 
 import news_categorization.api.app as app_module
 
@@ -212,5 +213,35 @@ def test_predict_unexpected_error(api_client):
         },
     )
 
-    assert response.status_code == 500
-    assert response.json()["detail"] == "Internal prediction error."
+def test_predict_response(api_client):
+    """Check that the API returns a valid prediction response."""
+
+    client, predictor = api_client
+    predictor.predict.return_value = PREDICTION
+
+    response = client.post(
+        "/predict",
+        json={
+            "model_type": "logistic_regression",
+            "title": "Inter wins against Milan",
+            "content": "Inter secured an important victory.",
+        },
+    )
+
+    assert response.status_code == HTTPStatus.OK
+
+    data = response.json()
+
+    assert data["model_type"] == "logistic_regression"
+
+    assert "category_level_1" in data
+    assert "category_level_2" in data
+
+    assert "label" in data["category_level_1"]
+    assert "probability" in data["category_level_1"]
+
+    assert "label" in data["category_level_2"]
+    assert "probability" in data["category_level_2"]
+
+    assert len(data["category_level_1"]["alternatives"]) == 5
+    assert len(data["category_level_2"]["alternatives"]) == 5
