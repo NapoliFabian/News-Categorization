@@ -159,7 +159,7 @@ stages:
       size: 3470
     - path: models/vectorizer
       hash: md5
-      md5: efba922ddf0a504d77dea7a8dd1fb603.dir
+      md5: 6ca8cc1d391dbaef48a57810e9770309.dir
       size: 481274
       nfiles: 2
   training@logistic_regression:
@@ -210,7 +210,7 @@ stages:
           bert:
             pretrained_model_name: bert-base-uncased
             max_length: 256
-            batch_size: 16
+            batch_size: 4
             epochs: 5
             learning_rate: 2e-05
             weight_decay: 0.01
@@ -339,8 +339,8 @@ stages:
           bert:
             pretrained_model_name: bert-base-uncased
             max_length: 256
-            batch_size: 16
-            epochs: 3
+            batch_size: 4
+            epochs: 5
             learning_rate: 2e-05
             weight_decay: 0.01
             dropout: 0.2
@@ -645,8 +645,8 @@ stages:
           bert:
             pretrained_model_name: bert-base-uncased
             max_length: 256
-            batch_size: 16
-            epochs: 3
+            batch_size: 4
+            epochs: 5
             learning_rate: 2e-05
             weight_decay: 0.01
             dropout: 0.2
