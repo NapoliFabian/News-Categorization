@@ -1,213 +1,167 @@
-import argparse
 import json
-from pathlib import Path
 import pickle
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy import sparse
+import yaml
+
+from scipy.sparse import hstack, save_npz
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.preprocessing import LabelEncoder
 
 
-def get_default_repo_root() -> Path:
-    """Resolve repository root assuming this script lives two levels below root."""
-    return Path(__file__).resolve().parents[2]
+def get_root():
+    for path in Path(__file__).resolve().parents:
+        if (path / "dvc.yaml").exists() and (path / "params.yaml").exists():
+            return path
+    raise FileNotFoundError("Repository root not found.")
 
 
-def fit_and_transform_labels(
-    train_series: pd.Series,
-    test_series: pd.Series,
-    level_name: str,
-) -> tuple[np.ndarray, np.ndarray, LabelEncoder]:
-    """Fit LabelEncoder on training labels only and transform both train and test labels."""
-    train_labels = train_series.fillna("UNKNOWN").astype(str).tolist()
-    test_labels = test_series.fillna("UNKNOWN").astype(str).tolist()
+def encode_labels(train, test, column):
+    train = train[column].fillna("UNKNOWN").astype(str)
+    test = test[column].fillna("UNKNOWN").astype(str)
 
     encoder = LabelEncoder()
-    y_train = encoder.fit_transform(train_labels).astype(np.int64)
+    y_train = encoder.fit_transform(train)
 
-    known_classes = set(encoder.classes_)
-    unseen_labels = sorted(set(test_labels) - known_classes)
-    if unseen_labels:
-        raise ValueError(
-            f"Found unseen labels in test set for '{level_name}' not present in train set: {unseen_labels}"
-        )
+    unseen = set(test.unique()) - set(encoder.classes_)
+    if unseen:
+        raise ValueError(f"Unseen labels in {column}: {sorted(unseen)}")
 
-    y_test = encoder.transform(test_labels).astype(np.int64)
+    y_test = encoder.transform(test)
+
     return y_train, y_test, encoder
 
 
-def run_featurization(
-    train_input: Path,
-    test_input: Path,
-    output_root: Path,
-    max_features: int = 5000,
-    text_col: str = "content",
-    level_1_col: str = "category_level_1",
-    level_2_col: str = "category_level_2",
-) -> Path:
-    """Fit TF-IDF and label encoders on train set only, transform train/test, and save artifacts."""
-    if not train_input.exists():
-        raise FileNotFoundError(f"Train input file not found: {train_input}")
-    if not test_input.exists():
-        raise FileNotFoundError(f"Test input file not found: {test_input}")
-    if max_features <= 0:
-        raise ValueError(
-            f"max_features must be a positive integer, got {max_features}."
-        )
+def main():
+    # Load configuration
+    root = get_root()
 
-    print(f"Loading normalized train set from: {train_input}")
-    print(f"Loading normalized test set from:  {test_input}")
-    train_df = pd.read_csv(train_input)
-    test_df = pd.read_csv(test_input)
+    with open(root / "params.yaml", encoding="utf-8") as file:
+        params = yaml.safe_load(file)
 
-    required_cols = [text_col, level_1_col, level_2_col]
-    for col in required_cols:
-        if col not in train_df.columns or col not in test_df.columns:
-            raise ValueError(
-                f"Required column '{col}' must be present in both train and test datasets."
-            )
+    paths = params["paths"]
+    columns = params["columns"]
+    config = params["featurization"]
 
-    train_texts = train_df[text_col].fillna("").astype(str).tolist()
-    test_texts = test_df[text_col].fillna("").astype(str).tolist()
+    def resolve(path):
+        path = Path(path)
+        return path if path.is_absolute() else root / path
 
-    # Fit TF-IDF exclusively on training texts to prevent any data leakage
-    vectorizer = TfidfVectorizer(max_features=max_features)
-    print(f"Fitting TfidfVectorizer (max_features={max_features}) on train set only...")
-    x_train = vectorizer.fit_transform(train_texts)
+    # Load datasets
+    train = pd.read_csv(resolve(paths["train_dataset"]))
+    test = pd.read_csv(resolve(paths["test_dataset"]))
 
-    # Transform test set using the already-fitted vectorizer
-    print("Transforming test set with fitted TfidfVectorizer...")
-    x_test = vectorizer.transform(test_texts)
+    title_col = columns["title"]
+    content_col = columns["content"]
+    level_1_col = columns["level_1"]
+    level_2_col = columns["level_2"]
 
-    # Fit label encoders on train labels only and transform both splits
-    print(f"Encoding target labels '{level_1_col}' and '{level_2_col}'...")
-    y_train_l1, y_test_l1, encoder_l1 = fit_and_transform_labels(
-        train_df[level_1_col], test_df[level_1_col], level_1_col
-    )
-    y_train_l2, y_test_l2, encoder_l2 = fit_and_transform_labels(
-        train_df[level_2_col], test_df[level_2_col], level_2_col
-    )
+    # Prepare text
+    train_title = train[title_col].fillna("").astype(str)
+    test_title = test[title_col].fillna("").astype(str)
 
-    out_dir = output_root / f"TFIDF_{max_features}"
-    out_dir.mkdir(parents=True, exist_ok=True)
+    train_content = train[content_col].fillna("").astype(str)
+    test_content = test[content_col].fillna("").astype(str)
 
-    # Save sparse feature matrices
-    train_matrix_path = out_dir / "x_train.npz"
-    test_matrix_path = out_dir / "x_test.npz"
-    sparse.save_npz(train_matrix_path, x_train)
-    sparse.save_npz(test_matrix_path, x_test)
-
-    # Save encoded target arrays
-    np.save(out_dir / "y_train_l1.npy", y_train_l1)
-    np.save(out_dir / "y_test_l1.npy", y_test_l1)
-    np.save(out_dir / "y_train_l2.npy", y_train_l2)
-    np.save(out_dir / "y_test_l2.npy", y_test_l2)
-
-    # Save fitted TF-IDF vectorizer and label encoders
-    vectorizer_path = out_dir / "tfidf_vectorizer.pkl"
-    with open(vectorizer_path, "wb") as f:
-        pickle.dump(vectorizer, f)
-
-    with open(out_dir / "label_encoder_level_1.pkl", "wb") as f:
-        pickle.dump(encoder_l1, f)
-
-    with open(out_dir / "label_encoder_level_2.pkl", "wb") as f:
-        pickle.dump(encoder_l2, f)
-
-    # Cast numpy indices to native Python int for JSON serialization
-    serializable_vocab = {
-        str(term): int(idx) for term, idx in vectorizer.vocabulary_.items()
+    # Common TF-IDF parameters
+    tfidf_params = {
+        "ngram_range": tuple(config["ngram_range"]),
+        "min_df": config["min_df"],
+        "max_df": config["max_df"],
+        "stop_words": config["stop_words"],
+        "sublinear_tf": config["sublinear_tf"],
     }
-    vocab_path = out_dir / "vocabulary.json"
-    with open(vocab_path, "w", encoding="utf-8") as f:
-        json.dump(serializable_vocab, f, indent=2, sort_keys=True)
 
-    # Save label mappings for quick inspection
-    label_mappings = {
-        level_1_col: {str(cls): int(i) for i, cls in enumerate(encoder_l1.classes_)},
-        level_2_col: {str(cls): int(i) for i, cls in enumerate(encoder_l2.classes_)},
+    # Title vectorizer
+    title_vectorizer = TfidfVectorizer(
+        max_features=config["title_max_features"],
+        **tfidf_params,
+    )
+
+    x_train_title = title_vectorizer.fit_transform(train_title)
+    x_test_title = title_vectorizer.transform(test_title)
+
+    # Content vectorizer
+    content_vectorizer = TfidfVectorizer(
+        max_features=config["content_max_features"],
+        **tfidf_params,
+    )
+
+    x_train_content = content_vectorizer.fit_transform(train_content)
+    x_test_content = content_vectorizer.transform(test_content)
+
+    # Combine sparse matrices
+    x_train = hstack([x_train_title, x_train_content]).tocsr()
+    x_test = hstack([x_test_title, x_test_content]).tocsr()
+
+    # Encode targets
+    y_train_l1, y_test_l1, encoder_l1 = encode_labels(
+        train, test, level_1_col
+    )
+
+    y_train_l2, y_test_l2, encoder_l2 = encode_labels(
+        train, test, level_2_col
+    )
+
+    # Resolve output directories
+    processed_dir = resolve(paths["processed"])
+    vectorizer_dir = resolve(paths["vectorizers"])
+    encoder_dir = resolve(paths["label_encoders"])
+    mappings_path = resolve(paths["label_mappings"])
+
+    for directory in [processed_dir, vectorizer_dir, encoder_dir]:
+        directory.mkdir(parents=True, exist_ok=True)
+
+    mappings_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # Save feature matrices
+    save_npz(processed_dir / "x_train.npz", x_train)
+    save_npz(processed_dir / "x_test.npz", x_test)
+
+    np.save(processed_dir / "y_train_l1.npy", y_train_l1)
+    np.save(processed_dir / "y_test_l1.npy", y_test_l1)
+    np.save(processed_dir / "y_train_l2.npy", y_train_l2)
+    np.save(processed_dir / "y_test_l2.npy", y_test_l2)
+
+    # Save vectorizers
+    with open(vectorizer_dir / "title_tfidf.pkl", "wb") as file:
+        pickle.dump(title_vectorizer, file)
+
+    with open(vectorizer_dir / "content_tfidf.pkl", "wb") as file:
+        pickle.dump(content_vectorizer, file)
+
+    # Save label encoders
+    with open(encoder_dir / "level_1.pkl", "wb") as file:
+        pickle.dump(encoder_l1, file)
+
+    with open(encoder_dir / "level_2.pkl", "wb") as file:
+        pickle.dump(encoder_l2, file)
+
+    # Save label mappings
+    mappings = {
+        level_1_col: {
+            str(label): int(index)
+            for index, label in enumerate(encoder_l1.classes_)
+        },
+        level_2_col: {
+            str(label): int(index)
+            for index, label in enumerate(encoder_l2.classes_)
+        },
     }
-    with open(out_dir / "label_mappings.json", "w", encoding="utf-8") as f:
-        json.dump(label_mappings, f, indent=2)
 
-    print(f"Saved train TF-IDF matrix {x_train.shape} to: {train_matrix_path}")
-    print(f"Saved test TF-IDF matrix  {x_test.shape} to: {test_matrix_path}")
-    print(f"Saved fitted vectorizer to: {vectorizer_path}")
-    print(
-        f"Saved vocabulary mapping ({len(serializable_vocab)} terms) to: {vocab_path}"
-    )
-    print(
-        f"Encoded '{level_1_col}' ({len(encoder_l1.classes_)} classes) and "
-        f"'{level_2_col}' ({len(encoder_l2.classes_)} classes) to: {out_dir}"
-    )
+    with open(mappings_path, "w", encoding="utf-8") as file:
+        json.dump(mappings, file, indent=2)
 
-    return out_dir
-
-
-def parse_args() -> argparse.Namespace:
-    """Parse command-line arguments for TF-IDF featurization and label encoding."""
-    default_root = get_default_repo_root()
-    default_norm = default_root / "data" / "interim" / "normalization"
-    default_processed = default_root / "data" / "processed"
-
-    parser = argparse.ArgumentParser(
-        description="Compute TF-IDF features and encode level 1/2 labels fit on train set only."
-    )
-    parser.add_argument(
-        "--train-input",
-        type=Path,
-        default=default_norm / "train.csv",
-        help="Path to normalized train CSV.",
-    )
-    parser.add_argument(
-        "--test-input",
-        type=Path,
-        default=default_norm / "test.csv",
-        help="Path to normalized test CSV.",
-    )
-    parser.add_argument(
-        "--max-features",
-        type=int,
-        default=5000,
-        help="Maximum number of TF-IDF features (default: 5000).",
-    )
-    parser.add_argument(
-        "--output-dir",
-        type=Path,
-        default=default_processed,
-        help="Base output directory where TFIDF_<max_features> folder will be created.",
-    )
-    parser.add_argument(
-        "--text-col",
-        type=str,
-        default="content",
-        help="Name of the text column to vectorize (default: 'content').",
-    )
-    parser.add_argument(
-        "--level-1-col",
-        type=str,
-        default="category_level_1",
-        help="Name of the level-1 category column (default: 'category_level_1').",
-    )
-    parser.add_argument(
-        "--level-2-col",
-        type=str,
-        default="category_level_2",
-        help="Name of the level-2 category column (default: 'category_level_2').",
-    )
-    return parser.parse_args()
+    print("\nFeaturization completed.")
+    print(f"Title features:   {x_train_title.shape[1]}")
+    print(f"Content features: {x_train_content.shape[1]}")
+    print(f"Combined train:   {x_train.shape}")
+    print(f"Combined test:    {x_test.shape}")
+    print(f"Vectorizers:      {vectorizer_dir}")
+    print(f"Processed data:   {processed_dir}")
 
 
 if __name__ == "__main__":
-    args = parse_args()
-    run_featurization(
-        train_input=args.train_input,
-        test_input=args.test_input,
-        output_root=args.output_dir,
-        max_features=args.max_features,
-        text_col=args.text_col,
-        level_1_col=args.level_1_col,
-        level_2_col=args.level_2_col,
-    )
+    main()

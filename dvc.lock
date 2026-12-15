@@ -29,34 +29,24 @@ stages:
       md5: e74714de20bec1d30fbf2951d302ccde
       size: 33713947
   normalization:
-    cmd: python news_categorization/data/normalization.py --train-input 
-      data/interim/train.csv --test-input data/interim/test.csv --lemmatizer 
-      none --output-dir data/interim/normalization
+    cmd: python news_categorization/data/normalization.py --input 
+      data/raw/MN-DS-news-classification.csv --output 
+      data/interim/normalization/MS-DS_dataset_normalized.csv
     deps:
-    - path: data/interim/test.csv
+    - path: data/raw/MN-DS-news-classification.csv
       hash: md5
-      md5: b0d01a3f1476afb991bfe72e071ce881
-      size: 14723976
-    - path: data/interim/train.csv
-      hash: md5
-      md5: e74714de20bec1d30fbf2951d302ccde
-      size: 33713947
+      md5: cffbf48aeb7de4af2d4c615a0cdb4667
+      size: 47598602
+      isexec: true
     - path: news_categorization/data/normalization.py
       hash: md5
-      md5: 90043a3747fb066fa7d981689a072ae0
-      size: 6188
-    params:
-      params.yaml:
-        normalization.lemmatizer: none
+      md5: 4ad89c9191cb8eb6c86fa06c4ecb40b1
+      size: 1367
     outs:
-    - path: data/interim/normalization/test.csv
+    - path: data/interim/normalization/MS-DS_dataset_normalized.csv
       hash: md5
-      md5: bd73147c03cb7b9a722e6e0933c14e97
-      size: 10424886
-    - path: data/interim/normalization/train.csv
-      hash: md5
-      md5: d5e618ba1171942508e28b3217a6bb66
-      size: 23929669
+      md5: 6f69cbda3d11530763fd6cc71e787e77
+      size: 45769688
   training:
     cmd: python news_categorization/modeling/train.py --model-type 
       logistic_regression --features-dir data/processed/TFIDF_5000 --models-dir 
@@ -105,144 +95,331 @@ stages:
       size: 176368
       nfiles: 4
   featurization:
-    cmd: python news_categorization/data/featurization.py --train-input 
-      data/interim/normalization/train.csv --test-input 
-      data/interim/normalization/test.csv --max-features 5000 --output-dir 
-      data/processed
+    cmd: python news_categorization/data/featurization.py
     deps:
-    - path: data/interim/normalization/test.csv
+    - path: data/interim/test.csv
       hash: md5
-      md5: bd73147c03cb7b9a722e6e0933c14e97
-      size: 10424886
-    - path: data/interim/normalization/train.csv
+      md5: 99989eb6cac1bd8109cfed638b9e6bf4
+      size: 9323185
+    - path: data/interim/train.csv
       hash: md5
-      md5: d5e618ba1171942508e28b3217a6bb66
-      size: 23929669
+      md5: 5a2eaa05e0a8496b05d21ad1d120d2c5
+      size: 36446624
     - path: news_categorization/data/featurization.py
       hash: md5
-      md5: 90981db3a366196a6d69e73a2367a6ff
-      size: 7733
+      md5: 709f612bfd79765b7eb3dbfae834b3c7
+      size: 5081
     params:
       params.yaml:
-        featurization.tfidf_max_features: 5000
+        columns:
+          title: title
+          content: content
+          level_1: category_level_1
+          level_2: category_level_2
+        featurization:
+          title_max_features: 3000
+          content_max_features: 10000
+          ngram_min: 1
+          ngram_max: 1
+          ngram_range:
+          - 1
+          - 1
+          min_df: 1
+          max_df: 1.0
+          stop_words: english
+          sublinear_tf: true
+        paths:
+          raw_dataset: data/raw/MN-DS-news-classification.csv
+          normalized_dataset: 
+            data/interim/normalization/MS-DS_dataset_normalized.csv
+          train_dataset: data/interim/train.csv
+          test_dataset: data/interim/test.csv
+          processed: data/processed
+          vectorizers: models/vectorizer
+          label_encoders: models/label_encoder
+          label_mappings: models/label_mappings.json
+          models: models
+          reports: reports/models
+          title_vectorizer: models/vectorizer/title_tfidf.pkl
+          content_vectorizer: models/vectorizer/content_tfidf.pkl
     outs:
-    - path: data/processed/TFIDF_5000
+    - path: data/processed
       hash: md5
-      md5: d6eb5d114388896cda166a4543884dff.dir
-      size: 17636516
-      nfiles: 11
+      md5: 638c42a743893e9cf05cf9dab712f942.dir
+      size: 19452281
+      nfiles: 6
+    - path: models/label_encoder
+      hash: md5
+      md5: e6e75c0d3ae793175522ba9c1be15bfc.dir
+      size: 2773
+      nfiles: 2
+    - path: models/label_mappings.json
+      hash: md5
+      md5: c0d9bc83bffbf745b98f174b0dd24565
+      size: 3470
+    - path: models/vectorizer
+      hash: md5
+      md5: efba922ddf0a504d77dea7a8dd1fb603.dir
+      size: 481274
+      nfiles: 2
   training@logistic_regression:
     cmd: python -m news_categorization.modeling.train --model-type 
-      logistic_regression --features-dir data/processed/TFIDF_5000 --models-dir 
-      models
+      logistic_regression
     deps:
-    - path: data/processed/TFIDF_5000
+    - path: data/processed/x_train.npz
       hash: md5
-      md5: d6eb5d114388896cda166a4543884dff.dir
-      size: 17636516
-      nfiles: 11
+      md5: 08f2d4882f398b0a22d77dfe4ae17c17
+      size: 15457421
+    - path: data/processed/y_train_l1.npy
+      hash: md5
+      md5: ae2688b2053a1c87a420b4e244c10872
+      size: 69992
+    - path: data/processed/y_train_l2.npy
+      hash: md5
+      md5: 833c2cab6eed46b65076440712441244
+      size: 69992
     - path: news_categorization/modeling/train.py
       hash: md5
-      md5: 5b2e01f3b5df3221921e1048db993615
-      size: 5504
+      md5: 3ae7d89537b1e63ba531b688117c84c4
+      size: 5350
     params:
       params.yaml:
-        featurization.tfidf_max_features: 5000
+        featurization:
+          title_max_features: 3000
+          content_max_features: 10000
+          ngram_min: 1
+          ngram_max: 1
+          ngram_range:
+          - 1
+          - 1
+          min_df: 1
+          max_df: 1.0
+          stop_words: english
+          sublinear_tf: true
         models:
         - logistic_regression
         - random_forest
         - knn
+        paths.models: models
+        paths.processed: data/processed
+        training:
+          max_iter: 1000
+          n_estimators: 100
+          n_jobs: -1
+          random_state: 42
+          bert:
+            pretrained_model_name: bert-base-uncased
+            max_length: 256
+            batch_size: 16
+            epochs: 5
+            learning_rate: 2e-05
+            weight_decay: 0.01
+            dropout: 0.2
+            label_smoothing_l1: 0.0
+            label_smoothing_l2: 0.05
+            loss_weight_l1: 1.0
+            loss_weight_l2: 1.0
+            use_class_weights: true
+          knn:
+            n_neighbors: 5
+            weights: distance
+            metric: cosine
+            n_jobs: -1
     outs:
     - path: models/logistic_regression.pkl
       hash: md5
-      md5: fd3f70a39736f85efeb487ab05882e62
-      size: 5043154
+      md5: d4e7d516faf0911ee1d2543b63fba5c8
+      size: 13107166
   evaluation@logistic_regression:
-    cmd: python -m news_categorization.modeling.evaluate --model-path 
-      models/logistic_regression.pkl --features-dir data/processed/TFIDF_5000 
-      --reports-dir reports
+    cmd: python -m news_categorization.modeling.evaluate --model-type 
+      logistic_regression --source local
     deps:
-    - path: data/processed/TFIDF_5000
+    - path: data/processed/x_test.npz
       hash: md5
-      md5: d6eb5d114388896cda166a4543884dff.dir
-      size: 17636516
-      nfiles: 11
+      md5: 255193e8d720afa13f632044f24f2b05
+      size: 3819676
+    - path: data/processed/y_test_l1.npy
+      hash: md5
+      md5: 80d1f424984a1168876f2b8343ea5ead
+      size: 17600
+    - path: data/processed/y_test_l2.npy
+      hash: md5
+      md5: 0ba4b916a7fcae96a24d486f01c3fd66
+      size: 17600
     - path: models/logistic_regression.pkl
       hash: md5
-      md5: fd3f70a39736f85efeb487ab05882e62
-      size: 5043154
+      md5: d4e7d516faf0911ee1d2543b63fba5c8
+      size: 13107166
     - path: news_categorization/modeling/evaluate.py
       hash: md5
-      md5: 1225a309cc19d747f76f6a08a1b85939
-      size: 13550
+      md5: 9efdcd29ca75d2bfee40d1fa42e5baa0
+      size: 10386
     params:
       params.yaml:
-        featurization.tfidf_max_features: 5000
+        featurization:
+          title_max_features: 3000
+          content_max_features: 10000
+          ngram_min: 1
+          ngram_max: 1
+          ngram_range:
+          - 1
+          - 1
+          min_df: 1
+          max_df: 1.0
+          stop_words: english
+          sublinear_tf: true
         models:
         - logistic_regression
         - random_forest
         - knn
+        paths:
+          raw_dataset: data/raw/MN-DS-news-classification.csv
+          normalized_dataset: 
+            data/interim/normalization/MS-DS_dataset_normalized.csv
+          train_dataset: data/interim/train.csv
+          test_dataset: data/interim/test.csv
+          processed: data/processed
+          vectorizers: models/vectorizer
+          label_encoders: models/label_encoder
+          label_mappings: models/label_mappings.json
+          models: models
+          reports: reports/models
+          title_vectorizer: models/vectorizer/title_tfidf.pkl
+          content_vectorizer: models/vectorizer/content_tfidf.pkl
     outs:
-    - path: reports/logistic_regression
+    - path: reports/models/logistic_regression
       hash: md5
-      md5: cdd526b4ad347f47ca60d936011f02b8.dir
-      size: 151972
+      md5: 3095a4fdd032693e73c0a16e6b6a8c16.dir
+      size: 151243
       nfiles: 4
   training@random_forest:
     cmd: python -m news_categorization.modeling.train --model-type random_forest
-      --features-dir data/processed/TFIDF_5000 --models-dir models
     deps:
-    - path: data/processed/TFIDF_5000
+    - path: data/processed/x_train.npz
       hash: md5
-      md5: d6eb5d114388896cda166a4543884dff.dir
-      size: 17636516
-      nfiles: 11
+      md5: 08f2d4882f398b0a22d77dfe4ae17c17
+      size: 15457421
+    - path: data/processed/y_train_l1.npy
+      hash: md5
+      md5: ae2688b2053a1c87a420b4e244c10872
+      size: 69992
+    - path: data/processed/y_train_l2.npy
+      hash: md5
+      md5: 833c2cab6eed46b65076440712441244
+      size: 69992
     - path: news_categorization/modeling/train.py
       hash: md5
-      md5: 5b2e01f3b5df3221921e1048db993615
-      size: 5504
+      md5: 3ae7d89537b1e63ba531b688117c84c4
+      size: 5350
     params:
       params.yaml:
-        featurization.tfidf_max_features: 5000
+        featurization:
+          title_max_features: 3000
+          content_max_features: 10000
+          ngram_min: 1
+          ngram_max: 1
+          ngram_range:
+          - 1
+          - 1
+          min_df: 1
+          max_df: 1.0
+          stop_words: english
+          sublinear_tf: true
         models:
         - logistic_regression
         - random_forest
         - knn
+        paths.models: models
+        paths.processed: data/processed
+        training:
+          max_iter: 1000
+          n_estimators: 100
+          n_jobs: -1
+          random_state: 42
+          bert:
+            pretrained_model_name: bert-base-uncased
+            max_length: 256
+            batch_size: 16
+            epochs: 3
+            learning_rate: 2e-05
+            weight_decay: 0.01
+            dropout: 0.2
+            label_smoothing_l1: 0.0
+            label_smoothing_l2: 0.05
+            loss_weight_l1: 1.0
+            loss_weight_l2: 1.0
+            use_class_weights: true
+          knn:
+            n_neighbors: 5
+            weights: distance
+            metric: cosine
+            n_jobs: -1
     outs:
     - path: models/random_forest.pkl
       hash: md5
-      md5: 8fe2ca138dec4f9e0b178365d22b27ae
-      size: 579740797
+      md5: f766f7c7c24431c012655ab33c6d6d09
+      size: 647684802
   evaluation@random_forest:
-    cmd: python -m news_categorization.modeling.evaluate --model-path 
-      models/random_forest.pkl --features-dir data/processed/TFIDF_5000 
-      --reports-dir reports
+    cmd: python -m news_categorization.modeling.evaluate --model-type 
+      random_forest --source local
     deps:
-    - path: data/processed/TFIDF_5000
+    - path: data/processed/x_test.npz
       hash: md5
-      md5: d6eb5d114388896cda166a4543884dff.dir
-      size: 17636516
-      nfiles: 11
+      md5: 255193e8d720afa13f632044f24f2b05
+      size: 3819676
+    - path: data/processed/y_test_l1.npy
+      hash: md5
+      md5: 80d1f424984a1168876f2b8343ea5ead
+      size: 17600
+    - path: data/processed/y_test_l2.npy
+      hash: md5
+      md5: 0ba4b916a7fcae96a24d486f01c3fd66
+      size: 17600
     - path: models/random_forest.pkl
       hash: md5
-      md5: 8fe2ca138dec4f9e0b178365d22b27ae
-      size: 579740797
+      md5: f766f7c7c24431c012655ab33c6d6d09
+      size: 647684802
     - path: news_categorization/modeling/evaluate.py
       hash: md5
-      md5: 1225a309cc19d747f76f6a08a1b85939
-      size: 13550
+      md5: 9efdcd29ca75d2bfee40d1fa42e5baa0
+      size: 10386
     params:
       params.yaml:
-        featurization.tfidf_max_features: 5000
+        featurization:
+          title_max_features: 3000
+          content_max_features: 10000
+          ngram_min: 1
+          ngram_max: 1
+          ngram_range:
+          - 1
+          - 1
+          min_df: 1
+          max_df: 1.0
+          stop_words: english
+          sublinear_tf: true
         models:
         - logistic_regression
         - random_forest
         - knn
+        paths:
+          raw_dataset: data/raw/MN-DS-news-classification.csv
+          normalized_dataset: 
+            data/interim/normalization/MS-DS_dataset_normalized.csv
+          train_dataset: data/interim/train.csv
+          test_dataset: data/interim/test.csv
+          processed: data/processed
+          vectorizers: models/vectorizer
+          label_encoders: models/label_encoder
+          label_mappings: models/label_mappings.json
+          models: models
+          reports: reports/models
+          title_vectorizer: models/vectorizer/title_tfidf.pkl
+          content_vectorizer: models/vectorizer/content_tfidf.pkl
     outs:
-    - path: reports/random_forest
+    - path: reports/models/random_forest
       hash: md5
-      md5: da7b02364fa73de14603962ea7980401.dir
-      size: 146477
+      md5: 366670f4f15073fca0e153c0022c8eee.dir
+      size: 152033
       nfiles: 4
   training@xgboost:
     cmd: python news_categorization/modeling/train.py --model-type xgboost 
@@ -422,60 +599,133 @@ stages:
       size: 168672
       nfiles: 4
   training@knn:
-    cmd: python -m news_categorization.modeling.train --model-type knn 
-      --features-dir data/processed/TFIDF_5000 --models-dir models
+    cmd: python -m news_categorization.modeling.train --model-type knn
     deps:
-    - path: data/processed/TFIDF_5000
+    - path: data/processed/x_train.npz
       hash: md5
-      md5: d6eb5d114388896cda166a4543884dff.dir
-      size: 17636516
-      nfiles: 11
+      md5: 08f2d4882f398b0a22d77dfe4ae17c17
+      size: 15457421
+    - path: data/processed/y_train_l1.npy
+      hash: md5
+      md5: ae2688b2053a1c87a420b4e244c10872
+      size: 69992
+    - path: data/processed/y_train_l2.npy
+      hash: md5
+      md5: 833c2cab6eed46b65076440712441244
+      size: 69992
     - path: news_categorization/modeling/train.py
       hash: md5
-      md5: 5b2e01f3b5df3221921e1048db993615
-      size: 5504
+      md5: 3ae7d89537b1e63ba531b688117c84c4
+      size: 5350
     params:
       params.yaml:
-        featurization.tfidf_max_features: 5000
+        featurization:
+          title_max_features: 3000
+          content_max_features: 10000
+          ngram_min: 1
+          ngram_max: 1
+          ngram_range:
+          - 1
+          - 1
+          min_df: 1
+          max_df: 1.0
+          stop_words: english
+          sublinear_tf: true
         models:
         - logistic_regression
         - random_forest
         - knn
+        paths.models: models
+        paths.processed: data/processed
+        training:
+          max_iter: 1000
+          n_estimators: 100
+          n_jobs: -1
+          random_state: 42
+          bert:
+            pretrained_model_name: bert-base-uncased
+            max_length: 256
+            batch_size: 16
+            epochs: 3
+            learning_rate: 2e-05
+            weight_decay: 0.01
+            dropout: 0.2
+            label_smoothing_l1: 0.0
+            label_smoothing_l2: 0.05
+            loss_weight_l1: 1.0
+            loss_weight_l2: 1.0
+            use_class_weights: true
+          knn:
+            n_neighbors: 5
+            weights: distance
+            metric: cosine
+            n_jobs: -1
     outs:
     - path: models/knn.pkl
       hash: md5
-      md5: 0d1507d202a11ae5e5b4220ffbc56010
-      size: 32365621
+      md5: e52c3488aef4d394ba6a51e086438a90
+      size: 40750447
   evaluation@knn:
-    cmd: python -m news_categorization.modeling.evaluate --model-path 
-      models/knn.pkl --features-dir data/processed/TFIDF_5000 --reports-dir 
-      reports
+    cmd: python -m news_categorization.modeling.evaluate --model-type knn 
+      --source local
     deps:
-    - path: data/processed/TFIDF_5000
+    - path: data/processed/x_test.npz
       hash: md5
-      md5: d6eb5d114388896cda166a4543884dff.dir
-      size: 17636516
-      nfiles: 11
+      md5: 255193e8d720afa13f632044f24f2b05
+      size: 3819676
+    - path: data/processed/y_test_l1.npy
+      hash: md5
+      md5: 80d1f424984a1168876f2b8343ea5ead
+      size: 17600
+    - path: data/processed/y_test_l2.npy
+      hash: md5
+      md5: 0ba4b916a7fcae96a24d486f01c3fd66
+      size: 17600
     - path: models/knn.pkl
       hash: md5
-      md5: 0d1507d202a11ae5e5b4220ffbc56010
-      size: 32365621
+      md5: e52c3488aef4d394ba6a51e086438a90
+      size: 40750447
     - path: news_categorization/modeling/evaluate.py
       hash: md5
-      md5: 1225a309cc19d747f76f6a08a1b85939
-      size: 13550
+      md5: 9efdcd29ca75d2bfee40d1fa42e5baa0
+      size: 10386
     params:
       params.yaml:
-        featurization.tfidf_max_features: 5000
+        featurization:
+          title_max_features: 3000
+          content_max_features: 10000
+          ngram_min: 1
+          ngram_max: 1
+          ngram_range:
+          - 1
+          - 1
+          min_df: 1
+          max_df: 1.0
+          stop_words: english
+          sublinear_tf: true
         models:
         - logistic_regression
         - random_forest
         - knn
+        paths:
+          raw_dataset: data/raw/MN-DS-news-classification.csv
+          normalized_dataset: 
+            data/interim/normalization/MS-DS_dataset_normalized.csv
+          train_dataset: data/interim/train.csv
+          test_dataset: data/interim/test.csv
+          processed: data/processed
+          vectorizers: models/vectorizer
+          label_encoders: models/label_encoder
+          label_mappings: models/label_mappings.json
+          models: models
+          reports: reports/models
+          title_vectorizer: models/vectorizer/title_tfidf.pkl
+          content_vectorizer: models/vectorizer/content_tfidf.pkl
     outs:
-    - path: reports/knn
+    - path: reports/models/knn
       hash: md5
-      md5: bbaafaf6ebde19d73eccabd906b23606.dir
-      size: 141658
+      md5: 3f4f5fec819da768ee37b9ab3cda50cf.dir
+      size: 150496
       nfiles: 4
   training@lstm:
     cmd: python -m news_categorization.modeling.train --model-type lstm 
@@ -535,3 +785,95 @@ stages:
       md5: ea4cf4b9670cf92d14bcb5eff11b21d5.dir
       size: 162487
       nfiles: 4
+  split:
+    cmd: python news_categorization/data/split.py
+    deps:
+    - path: data/interim/normalization/MS-DS_dataset_normalized.csv
+      hash: md5
+      md5: 6f69cbda3d11530763fd6cc71e787e77
+      size: 45769688
+    - path: news_categorization/data/split.py
+      hash: md5
+      md5: c7c5174f07cb6d90e92bc6888b114701
+      size: 3129
+    params:
+      params.yaml:
+        split.random_state: 42
+        split.train_size: 0.7
+    outs:
+    - path: data/interim/test.csv
+      hash: md5
+      md5: 99989eb6cac1bd8109cfed638b9e6bf4
+      size: 9323185
+    - path: data/interim/train.csv
+      hash: md5
+      md5: 5a2eaa05e0a8496b05d21ad1d120d2c5
+      size: 36446624
+  training_bert:
+    cmd: python -m news_categorization.modeling.train --model-type bert
+    deps:
+    - path: data/interim/train.csv
+      hash: md5
+      md5: 5a2eaa05e0a8496b05d21ad1d120d2c5
+      size: 36446624
+    - path: news_categorization/modeling/train.py
+      hash: md5
+      md5: 3ae7d89537b1e63ba531b688117c84c4
+      size: 5350
+    - path: news_categorization/models/bert.py
+      hash: md5
+      md5: b0dc5cc02157efa569b982e9718568e3
+      size: 14283
+    params:
+      params.yaml:
+        models:
+        - logistic_regression
+        - random_forest
+        - knn
+        paths:
+          raw_dataset: data/raw/MN-DS-news-classification.csv
+          normalized_dataset: 
+            data/interim/normalization/MS-DS_dataset_normalized.csv
+          train_dataset: data/interim/train.csv
+          test_dataset: data/interim/test.csv
+          processed: data/processed
+          vectorizers: models/vectorizer
+          label_encoders: models/label_encoder
+          label_mappings: models/label_mappings.json
+          models: models
+          reports: reports/models
+          title_vectorizer: models/vectorizer/title_tfidf.pkl
+          content_vectorizer: models/vectorizer/content_tfidf.pkl
+        training:
+          max_iter: 1000
+          n_estimators: 100
+          n_jobs: -1
+          random_state: 42
+          bert:
+            pretrained_model_name: bert-base-uncased
+            max_length: 256
+            batch_size: 16
+            epochs: 3
+            learning_rate: 2e-05
+            weight_decay: 0.01
+            dropout: 0.2
+            label_smoothing_l1: 0.0
+            label_smoothing_l2: 0.05
+            loss_weight_l1: 1.0
+            loss_weight_l2: 1.0
+            use_class_weights: true
+          knn:
+            n_neighbors: 5
+            weights: distance
+            metric: cosine
+            n_jobs: -1
+    outs:
+    - path: models/bert_uncased.pkl
+      hash: md5
+      md5: fda4ee2d105d44863a0db21470e73a93
+      size: 310
+    - path: models/bert_uncased/
+      hash: md5
+      md5: 1466da47e9b8d2a419e107d50259f0ab.dir
+      size: 439117542
+      nfiles: 5

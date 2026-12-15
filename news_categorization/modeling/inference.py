@@ -1,186 +1,284 @@
 import argparse
+import html
 import json
 import pickle
 import re
 from pathlib import Path
 
-import nltk
 import numpy as np
-import pandas as pd
 import yaml
-from nltk.corpus import stopwords, wordnet
-from nltk.stem import WordNetLemmatizer
+from scipy.sparse import hstack
+
 
 ROOT = Path(__file__).resolve().parents[2]
-MODELS_DIR = ROOT / "models"
 
-
-def _load_params() -> dict:
-    """Load pipeline parameters from params.yaml if present."""
-    params_path = ROOT / "params.yaml"
-    if not params_path.exists():
-        return {}
-    return yaml.safe_load(params_path.read_text(encoding="utf-8")) or {}
-
-
-def _infer_expected_features(model) -> int | None:
-    """Extract expected input feature count directly from a fitted sklearn model."""
-    if hasattr(model, "n_features_in_"):
-        return int(model.n_features_in_)
-    if hasattr(model, "estimators_") and len(model.estimators_) > 0:
-        first_est = model.estimators_[0]
-        if hasattr(first_est, "n_features_in_"):
-            return int(first_est.n_features_in_)
-    return None
-
-
-def get_features_dir(model=None) -> Path:
-    """Resolve the active TF-IDF artifacts directory from params.yaml or the loaded model."""
-    params = _load_params()
-    max_features = params.get("featurization", {}).get("tfidf_max_features")
-
-    if max_features is None and model is not None:
-        max_features = _infer_expected_features(model)
-
-    if max_features is None:
-        max_features = 5000
-
-    return ROOT / "data" / "processed" / f"TFIDF_{max_features}"
-
-
-FEATURES_DIR = get_features_dir()
-
-ALIASES = {
-    "lr": "logistic_regression",
-    "logreg": "logistic_regression",
-    "rf": "random_forest",
-    "bert_uncased": "bert",
-    "bert_base": "bert",
-    "bert-base-uncased": "bert",
+SUPPORTED_MODELS = {
+    "logistic_regression",
+    "random_forest",
+    "knn",
 }
-CLASSICAL = {"logistic_regression", "random_forest", "knn"}
-TEXT_MODELS = {"bert"}
 
 
-def normalize(text: str, lemmatizer_type: str) -> str:
-    """Apply the same normalization used by the training pipeline."""
-    nltk.download("stopwords", quiet=True)
-    words = re.sub(r"[^a-zA-Z\s]", " ", str(text).lower())
-    words = re.sub(r"\s+", " ", words).strip()
-    stop_words = set(stopwords.words("english"))
-    tokens = [w for w in words.split() if len(w) >= 2 and w not in stop_words]
+# --------------------------------------------------
+# CONFIGURATION
+# --------------------------------------------------
 
-    if lemmatizer_type == "wordnet":
-        for resource in ("averaged_perceptron_tagger", "averaged_perceptron_tagger_eng", "wordnet", "omw-1.4"):
-            nltk.download(resource, quiet=True)
-        lemmatizer = WordNetLemmatizer()
-        pos_map = {"J": wordnet.ADJ, "V": wordnet.VERB, "R": wordnet.ADV}
-        tokens = [
-            lemmatizer.lemmatize(token, pos_map.get(tag[0], wordnet.NOUN))
-            for token, tag in nltk.pos_tag(tokens)
-        ]
-    elif lemmatizer_type != "none":
-        raise ValueError("lemmatizer must be 'wordnet' or 'none'")
+def load_params() -> dict:
+    params_path = ROOT / "params.yaml"
 
-    return " ".join(tokens)
+    with params_path.open(encoding="utf-8") as file:
+        return yaml.safe_load(file) or {}
 
 
-def predict_text(text: str, model_type: str) -> tuple[str, str]:
-    """Predict category level 1 and 2 for a single raw article."""
+def resolve_path(path: str) -> Path:
+    path = Path(path)
 
-    model_type = ALIASES.get(model_type.lower(), model_type.lower())
+    if not path.is_absolute():
+        path = ROOT / path
 
-    if model_type not in CLASSICAL | TEXT_MODELS | {"lstm"}:
-        raise ValueError(f"Unsupported model: {model_type}")
+    return path
 
-    # --------------------------------------------------
-    # CLASSICAL MODELS
-    # --------------------------------------------------
-    if model_type in CLASSICAL:
 
-        model_path = MODELS_DIR / f"{model_type}.pkl"
+# --------------------------------------------------
+# NORMALIZATION
+# --------------------------------------------------
 
-        with model_path.open("rb") as file:
-            model = pickle.load(file)
+def normalize_text(text: str) -> str:
+    """
+    Apply the same normalization used during training.
 
-        features_dir = get_features_dir(model)
+    - Lowercase
+    - HTML unescape
+    - HTML tag removal
+    - URL removal
+    - Special character removal
+    - Whitespace normalization
 
-        with (features_dir / "tfidf_vectorizer.pkl").open("rb") as file:
-            vectorizer = pickle.load(file)
+    Numbers are preserved.
+    No stopword removal.
+    No lemmatization.
+    """
 
-        with (features_dir / "label_encoder_level_1.pkl").open("rb") as file:
-            encoder_l1 = pickle.load(file)
+    text = html.unescape(str(text or ""))
 
-        with (features_dir / "label_encoder_level_2.pkl").open("rb") as file:
-            encoder_l2 = pickle.load(file)
+    # Remove HTML tags
+    text = re.sub(r"<[^>]+>", " ", text)
 
-        params = _load_params()
-        lemmatizer = params.get("normalization", {}).get(
-            "lemmatizer", "wordnet"
+    # Remove URLs
+    text = re.sub(
+        r"https?://\S+|www\.\S+",
+        " ",
+        text
+    )
+
+    # Lowercase
+    text = text.lower()
+
+    # Remove punctuation and special characters
+    text = re.sub(r"[^a-z0-9\s]", " ", text)
+
+    # Normalize whitespace
+    text = re.sub(r"\s+", " ", text).strip()
+
+    return text
+
+
+# --------------------------------------------------
+# ARTIFACT LOADING
+# --------------------------------------------------
+
+def load_model(model_type: str, params: dict):
+    models_dir = resolve_path(
+        params.get("paths", {}).get("models", "models")
+    )
+
+    model_path = models_dir / f"{model_type}.pkl"
+
+    if not model_path.exists():
+        raise FileNotFoundError(
+            f"Model not found: {model_path}"
         )
-
-        model_input = vectorizer.transform(
-            [normalize(text, lemmatizer)]
-        )
-
-        prediction = np.asarray(model.predict(model_input))[0].astype(int)
-
-        return (
-            str(encoder_l1.inverse_transform([prediction[0]])[0]),
-            str(encoder_l2.inverse_transform([prediction[1]])[0]),
-        )
-
-    # --------------------------------------------------
-    # TEXT MODELS (BERT)
-    # --------------------------------------------------
-
-    artifact_dirs = {
-        "bert": "bert_uncased",
-    }
-
-    artifact_dir = MODELS_DIR / artifact_dirs[model_type]
-    model_path = MODELS_DIR / f"{artifact_dirs[model_type]}.pkl"
-
-    if not model_path.is_file():
-        raise FileNotFoundError(f"Model not found: {model_path}")
 
     with model_path.open("rb") as file:
-        model = pickle.load(file)
+        return pickle.load(file)
 
-    model_input = pd.DataFrame({"content": [text]})
 
-    prediction = np.asarray(model.predict(model_input))[0].astype(int)
+def load_vectorizers(params: dict):
+    paths = params.get("paths", {})
 
-    mapping_path = artifact_dir / "label_mappings.json"
+    title_path = resolve_path(
+        paths["title_vectorizer"]
+    )
+
+    content_path = resolve_path(
+        paths["content_vectorizer"]
+    )
+
+    with title_path.open("rb") as file:
+        title_vectorizer = pickle.load(file)
+
+    with content_path.open("rb") as file:
+        content_vectorizer = pickle.load(file)
+
+    return title_vectorizer, content_vectorizer
+
+
+def load_label_mappings(params: dict) -> dict:
+    mapping_path = resolve_path(
+        params["paths"]["label_mappings"]
+    )
 
     with mapping_path.open(encoding="utf-8") as file:
-        mappings = json.load(file)
-
-    labels = []
-
-    for key, class_id in zip(
-        ("category_level_1", "category_level_2"),
-        prediction
-    ):
-        id_to_label = {
-            int(value): label
-            for label, value in mappings[key].items()
-        }
-
-        labels.append(id_to_label[int(class_id)])
-
-    return labels[0], labels[1]
+        return json.load(file)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="News category inference")
-    parser.add_argument("--model-type", required=True, help="logistic_regression, random_forest, knn, bert or lstm")
-    parser.add_argument("--text", required=True, help="Raw news article to classify")
+# --------------------------------------------------
+# LABEL DECODING
+# --------------------------------------------------
+
+def decode_prediction(prediction, mappings: dict):
+    """
+    Convert encoded predictions into original category labels.
+    """
+
+    level_1_id = int(prediction[0])
+    level_2_id = int(prediction[1])
+
+    mapping_l1 = mappings["category_level_1"]
+    mapping_l2 = mappings["category_level_2"]
+
+    id_to_label_l1 = {
+        int(value): label
+        for label, value in mapping_l1.items()
+    }
+
+    id_to_label_l2 = {
+        int(value): label
+        for label, value in mapping_l2.items()
+    }
+
+    try:
+        label_l1 = id_to_label_l1[level_1_id]
+        label_l2 = id_to_label_l2[level_2_id]
+
+    except KeyError as error:
+        raise ValueError(
+            f"Unknown encoded class: {error}"
+        ) from error
+
+    return label_l1, label_l2
+
+
+# --------------------------------------------------
+# INFERENCE
+# --------------------------------------------------
+
+def predict_text(
+    title: str,
+    content: str,
+    model_type: str
+) -> tuple[str, str]:
+
+    if model_type not in SUPPORTED_MODELS:
+        raise ValueError(
+            f"Unsupported model: {model_type}. "
+            f"Choose one of: {sorted(SUPPORTED_MODELS)}"
+        )
+
+    params = load_params()
+
+    # Load artifacts
+    model = load_model(model_type, params)
+
+    title_vectorizer, content_vectorizer = load_vectorizers(
+        params
+    )
+
+    mappings = load_label_mappings(params)
+
+    # Normalize input fields
+    title = normalize_text(title)
+    content = normalize_text(content)
+
+    # Transform title and content independently
+    title_features = title_vectorizer.transform([title])
+    content_features = content_vectorizer.transform([content])
+
+    # Concatenate features in the same order used during training
+    model_input = hstack(
+        [title_features, content_features],
+        format="csr"
+    )
+
+    # Predict both hierarchical levels
+    prediction = np.asarray(
+        model.predict(model_input)
+    )[0]
+
+    # Decode original category labels
+    return decode_prediction(
+        prediction,
+        mappings
+    )
+
+
+# --------------------------------------------------
+# CLI
+# --------------------------------------------------
+
+def main():
+
+    parser = argparse.ArgumentParser(
+        description="News hierarchical classification inference"
+    )
+
+    parser.add_argument(
+        "--model-type",
+        required=True,
+        choices=sorted(SUPPORTED_MODELS)
+    )
+
+    parser.add_argument(
+        "--title",
+        default="",
+        help="News article title"
+    )
+
+    parser.add_argument(
+        "--content",
+        default=None,
+        help="News article content"
+    )
+
+    # Backward compatibility: --text is interpreted as content.
+    parser.add_argument(
+        "--text",
+        default=None,
+        help=argparse.SUPPRESS
+    )
+
     args = parser.parse_args()
 
-    level_1, level_2 = predict_text(args.text, args.model_type)
-    print(f"Category level 1: {level_1}")
+    content = args.content if args.content is not None else args.text
+
+    if content is None:
+        parser.error("Provide either --content or --text.")
+
+    level_1, level_2 = predict_text(
+        title=args.title,
+        content=content,
+        model_type=args.model_type
+    )
+
+    print("\n" + "=" * 50)
+    print("NEWS CLASSIFICATION")
+    print("=" * 50)
+
+    print(f"Title: {args.title}")
+    print(f"\nCategory level 1: {level_1}")
     print(f"Category level 2: {level_2}")
+
+    print("=" * 50)
 
 
 if __name__ == "__main__":

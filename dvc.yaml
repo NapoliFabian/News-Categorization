@@ -1,55 +1,42 @@
 stages:
-  splitting:
-    cmd: >-
-      python news_categorization/data/split.py
-      --input-csv data/raw/MN-DS-news-classification.csv
-      --train-size ${splitting.train_size}
-      --test-size ${splitting.test_size}
-      --random-state ${splitting.random_state}
-      --output-dir data/interim
-    deps:
-      - news_categorization/data/split.py
-      - data/raw/MN-DS-news-classification.csv
-    params:
-      - splitting.train_size
-      - splitting.test_size
-      - splitting.random_state
-    outs:
-      - data/interim/train.csv
-      - data/interim/test.csv
 
   normalization:
-    cmd: >-
-      python news_categorization/data/normalization.py
-      --train-input data/interim/train.csv
-      --test-input data/interim/test.csv
-      --lemmatizer ${normalization.lemmatizer}
-      --output-dir data/interim/normalization
+    cmd: python news_categorization/data/normalization.py
+         --input ${paths.raw_dataset}
+         --output ${paths.normalized_dataset}
     deps:
       - news_categorization/data/normalization.py
+      - ${paths.raw_dataset}
+    outs:
+      - ${paths.normalized_dataset}
+
+  split:
+    cmd: python news_categorization/data/split.py
+    deps:
+      - news_categorization/data/split.py
+      - data/interim/normalization/MS-DS_dataset_normalized.csv
+    params:
+      - split.train_size
+      - split.random_state
+    outs:
       - data/interim/train.csv
       - data/interim/test.csv
-    params:
-      - normalization.lemmatizer
-    outs:
-      - data/interim/normalization/train.csv
-      - data/interim/normalization/test.csv
 
   featurization:
-    cmd: >-
-      python news_categorization/data/featurization.py
-      --train-input data/interim/normalization/train.csv
-      --test-input data/interim/normalization/test.csv
-      --max-features ${featurization.tfidf_max_features}
-      --output-dir data/processed
+    cmd: python news_categorization/data/featurization.py
     deps:
       - news_categorization/data/featurization.py
-      - data/interim/normalization/train.csv
-      - data/interim/normalization/test.csv
+      - ${paths.train_dataset}
+      - ${paths.test_dataset}
     params:
-      - featurization.tfidf_max_features
+      - paths
+      - columns
+      - featurization
     outs:
-      - data/processed/TFIDF_${featurization.tfidf_max_features}
+      - ${paths.processed}
+      - ${paths.vectorizers}
+      - ${paths.label_encoders}
+      - ${paths.label_mappings}
 
   training:
     foreach: ${models}
@@ -57,14 +44,17 @@ stages:
       cmd: >-
         python -m news_categorization.modeling.train
         --model-type ${item}
-        --features-dir data/processed/TFIDF_${featurization.tfidf_max_features}
-        --models-dir models
       deps:
         - news_categorization/modeling/train.py
-        - data/processed/TFIDF_${featurization.tfidf_max_features}
+        - data/processed/x_train.npz
+        - data/processed/y_train_l1.npy
+        - data/processed/y_train_l2.npy
       params:
-        - featurization.tfidf_max_features
         - models
+        - paths.processed
+        - paths.models
+        - training
+        - featurization
       outs:
         - models/${item}.pkl
 
@@ -72,14 +62,16 @@ stages:
     cmd: >-
       python -m news_categorization.modeling.train
       --model-type bert
-      --models-dir models
-      --params-file params.yaml
 
     deps:
       - news_categorization/modeling/train.py
       - news_categorization/models/bert.py
       - data/interim/train.csv
-      - params.yaml
+
+    params:
+      - training
+      - models
+      - paths
 
     outs:
       - models/bert_uncased.pkl
@@ -89,34 +81,37 @@ stages:
     do:
       cmd: >-
         python -m news_categorization.modeling.evaluate
-        --model-path models/${item}.pkl
-        --features-dir data/processed/TFIDF_${featurization.tfidf_max_features}
-        --reports-dir reports
+        --model-type ${item}
+        --source local
       deps:
         - news_categorization/modeling/evaluate.py
+        - data/processed/x_test.npz
+        - data/processed/y_test_l1.npy
+        - data/processed/y_test_l2.npy
         - models/${item}.pkl
-        - data/processed/TFIDF_${featurization.tfidf_max_features}
       params:
-        - featurization.tfidf_max_features
+        - paths
+        - featurization
         - models
       outs:
-        - reports/${item}
+        - reports/models/${item}
 
   evaluation_bert:
-    cmd: >-
-      python -m news_categorization.modeling.evaluate
-      --model-path models/bert_uncased.pkl
-      --reports-dir reports
-      --params-file params.yaml
+      cmd: >-
+        python -m news_categorization.modeling.evaluate
+        --model-type bert
+        --source local
 
-    deps:
-      - news_categorization/modeling/evaluate.py
-      - models/bert_uncased.pkl
-      - models/bert_uncased/
-      - data/interim/test.csv
+      deps:
+        - news_categorization/modeling/evaluate.py
+        - news_categorization/models/bert.py
+        - models/bert_uncased.pkl
+        - models/bert_uncased/
+        - data/interim/test.csv
 
-    params:
-      - training.bert
+      params:
+        - training.bert
+        - paths
 
-    outs:
-      - reports/bert_uncased
+      outs:
+        - reports/models/bert_uncased
