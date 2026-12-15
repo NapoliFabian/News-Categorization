@@ -5,7 +5,6 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
-import pickle
 import random
 from pathlib import Path
 
@@ -19,49 +18,49 @@ from sklearn.metrics import accuracy_score, f1_score
 # CONFIGURATION
 # --------------------------------------------------
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-INFERENCE_PATHS = (
-    REPO_ROOT / "news_categorization/models/inference.py",
-    REPO_ROOT / "news_categorization/modeling/inference.py",
-    REPO_ROOT / "tests/model/inference.py",
-)
+ROOT = Path(__file__).resolve().parents[2]
+INFERENCE_PATH = ROOT / "news_categorization/modeling/inference.py"
 
-inference_path = next((path for path in INFERENCE_PATHS if path.is_file()), None)
-if inference_path is None:
-    raise FileNotFoundError("Could not find inference.py in the expected locations.")
-
-spec = importlib.util.spec_from_file_location("project_inference", inference_path)
+spec = importlib.util.spec_from_file_location("project_inference", INFERENCE_PATH)
 inference = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(inference)
 
 ROOT = inference.ROOT
-MODELS_DIR = inference.MODELS_DIR
-FEATURES_DIR = inference.FEATURES_DIR
-
-TEST_CSV = ROOT / "data/interim/normalization/test.csv"
+TEST_CSV = ROOT / "data/interim/test.csv"
 OUTPUT_DIR = ROOT / "reports/behavioral_testing/typos"
 
 TYPO_RATE = 0.05
 MIN_WORD_LENGTH = 5
 RANDOM_STATE = 42
-SAMPLE_SIZE = 0  # 0 = use the entire test set
+SAMPLE_SIZE = 100
+
+SUPPORTED_MODELS = inference.SUPPORTED_MODELS
 
 requested_models = os.getenv("MODEL_TYPES", os.getenv("MODEL_TYPE", "")).strip()
 
 if requested_models:
-    MODEL_TYPES = [
-        inference.ALIASES.get(name.strip().lower(), name.strip().lower())
+    MODEL_TYPES = tuple(dict.fromkeys(
+        name.strip().lower()
         for name in requested_models.split(",")
         if name.strip()
-    ]
+    ))
 else:
-    MODEL_TYPES = [
-        model for model in sorted(inference.CLASSICAL)
-        if (MODELS_DIR / f"{model}.pkl").is_file()
-    ]
+    params = inference.load_params()
+    models_dir = Path(params.get("paths", {}).get("models", "models"))
+    if not models_dir.is_absolute():
+        models_dir = ROOT / models_dir
+
+    MODEL_TYPES = tuple(
+        model for model in sorted(SUPPORTED_MODELS)
+        if (models_dir / f"{model}.pkl").is_file()
+    )
 
 if not MODEL_TYPES:
-    raise RuntimeError("No classical models found. Check models/*.pkl or set MODEL_TYPE.")
+    raise RuntimeError("No supported models found. Check models/*.pkl or set MODEL_TYPE.")
+
+unsupported = set(MODEL_TYPES) - SUPPORTED_MODELS
+if unsupported:
+    raise ValueError(f"Unsupported models: {sorted(unsupported)}")
 
 
 # --------------------------------------------------
@@ -69,7 +68,7 @@ if not MODEL_TYPES:
 # --------------------------------------------------
 
 def perturb_article(text: str, seed: int) -> tuple[str, int]:
-    """Swap two randomly selected adjacent characters in about 5% of words."""
+    """Swap adjacent characters in about 5% of eligible words."""
 
     rng = random.Random(seed)
     words = text.split()
@@ -97,34 +96,14 @@ def perturb_article(text: str, seed: int) -> tuple[str, int]:
 
 
 # --------------------------------------------------
-# MODEL LOADING
+# PREDICTION
 # --------------------------------------------------
 
-def load_predictor(model_type: str):
-    """Load a classical model and its TF-IDF/label-encoder artifacts."""
-
-    with (MODELS_DIR / f"{model_type}.pkl").open("rb") as file:
-        model = pickle.load(file)
-
-    with (FEATURES_DIR / "tfidf_vectorizer.pkl").open("rb") as file:
-        vectorizer = pickle.load(file)
-
-    with (FEATURES_DIR / "label_encoder_level_1.pkl").open("rb") as file:
-        encoder_l1 = pickle.load(file)
-
-    with (FEATURES_DIR / "label_encoder_level_2.pkl").open("rb") as file:
-        encoder_l2 = pickle.load(file)
-
-    def predict(texts):
-        features = vectorizer.transform(texts)
-        predictions = model.predict(features)
-
-        return np.column_stack((
-            encoder_l1.inverse_transform(predictions[:, 0]),
-            encoder_l2.inverse_transform(predictions[:, 1]),
-        )).astype(str)
-
-    return predict
+def predict_articles(model_type: str, titles: list[str], contents: list[str]) -> np.ndarray:
+    return np.asarray([
+        inference.predict_text(title, content, model_type)
+        for title, content in zip(titles, contents)
+    ], dtype=str)
 
 
 # --------------------------------------------------
@@ -134,44 +113,48 @@ def load_predictor(model_type: str):
 @pytest.fixture(scope="session")
 def prepared_test_set():
     if not TEST_CSV.is_file():
-        pytest.fail(f"Normalized test dataset not found: {TEST_CSV}")
+        pytest.fail(f"Test dataset not found: {TEST_CSV}")
 
     data = pd.read_csv(TEST_CSV)
-    required_columns = ["content", "category_level_1", "category_level_2"]
+    required = ["title", "content", "category_level_1", "category_level_2"]
 
-    missing = set(required_columns) - set(data.columns)
+    missing = set(required) - set(data.columns)
     if missing:
-        pytest.fail(f"Missing columns in test dataset: {sorted(missing)}")
+        pytest.fail(f"Missing columns: {sorted(missing)}")
 
-    data = data.dropna(subset=required_columns).copy()
-    data["content"] = data["content"].astype(str).str.strip()
-    data = data[data["content"] != ""]
+    data = data.dropna(subset=required).copy()
+
+    for column in ("title", "content"):
+        data[column] = data[column].astype(str).str.strip()
+
+    data = data[(data["title"] != "") | (data["content"] != "")]
 
     if SAMPLE_SIZE:
         data = data.sample(n=min(SAMPLE_SIZE, len(data)), random_state=RANDOM_STATE)
 
-    perturbed_texts = []
-    changed_words = []
+    perturbed = [
+        (
+            perturb_article(row.title, RANDOM_STATE + i),
+            perturb_article(row.content, RANDOM_STATE + i + len(data))
+        )
+        for i, row in enumerate(data.itertuples(index=False))
+    ]
 
-    for index, text in enumerate(data["content"]):
-        perturbed, count = perturb_article(text, RANDOM_STATE + index)
-        perturbed_texts.append(perturbed)
-        changed_words.append(count)
+    data["typo_title"] = [item[0][0] for item in perturbed]
+    data["typo_content"] = [item[1][0] for item in perturbed]
+    data["typo_words_changed"] = [
+        item[0][1] + item[1][1] for item in perturbed
+    ]
 
-    data["typo_content"] = perturbed_texts
-    data["typo_words_changed"] = changed_words
-
-    if sum(changed_words) == 0:
+    if data["typo_words_changed"].sum() == 0:
         pytest.fail("No typographical errors were generated.")
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    summary_path = OUTPUT_DIR / "summary.csv"
-    if summary_path.exists():
-        summary_path.unlink()
+    (OUTPUT_DIR / "summary.csv").unlink(missing_ok=True)
 
     print(f"\nDataset: {TEST_CSV}")
     print(f"Articles: {len(data)}")
-    print(f"Words modified: {sum(changed_words)}")
+    print(f"Words modified: {data['typo_words_changed'].sum()}")
     print(f"Models: {MODEL_TYPES}")
 
     return data
@@ -182,10 +165,8 @@ def prepared_test_set():
 # --------------------------------------------------
 
 def evaluate_model(model_type: str, data: pd.DataFrame) -> dict:
-    predict = load_predictor(model_type)
-
-    original = predict(data["content"].tolist())
-    perturbed = predict(data["typo_content"].tolist())
+    original = predict_articles(model_type, data["title"].tolist(), data["content"].tolist())
+    perturbed = predict_articles(model_type, data["typo_title"].tolist(), data["typo_content"].tolist())
 
     same_l1 = original[:, 0] == perturbed[:, 0]
     same_l2 = original[:, 1] == perturbed[:, 1]
@@ -211,7 +192,10 @@ def evaluate_model(model_type: str, data: pd.DataFrame) -> dict:
                 f1_score(true_labels, predictions, average="weighted", zero_division=0)
             )
 
-    details = pd.DataFrame({
+    model_dir = OUTPUT_DIR / model_type
+    model_dir.mkdir(parents=True, exist_ok=True)
+
+    pd.DataFrame({
         "true_level_1": data["category_level_1"].values,
         "original_level_1": original[:, 0],
         "typo_level_1": perturbed[:, 0],
@@ -221,11 +205,7 @@ def evaluate_model(model_type: str, data: pd.DataFrame) -> dict:
         "typo_level_2": perturbed[:, 1],
         "same_level_2": same_l2,
         "typo_words_changed": data["typo_words_changed"].values,
-    })
-
-    model_dir = OUTPUT_DIR / model_type
-    model_dir.mkdir(parents=True, exist_ok=True)
-    details.to_csv(model_dir / "details.csv", index=False)
+    }).to_csv(model_dir / "details.csv", index=False)
 
     with (model_dir / "report.json").open("w", encoding="utf-8") as file:
         json.dump(metrics, file, indent=4)
@@ -265,14 +245,15 @@ def generate_plots():
     import matplotlib.pyplot as plt
 
     results = pd.read_csv(summary_path)
+    if results.empty:
+        return
+
     models = results["model_type"].tolist()
     x = np.arange(len(models))
     width = 0.25
-
     plots_dir = OUTPUT_DIR / "plots"
     plots_dir.mkdir(parents=True, exist_ok=True)
 
-    # Prediction consistency.
     fig, ax = plt.subplots(figsize=(9, 5))
     for offset, column, label in (
         (-width, "level_1_consistency", "Level 1"),
@@ -281,8 +262,7 @@ def generate_plots():
     ):
         ax.bar(x + offset, results[column] * 100, width, label=label)
 
-    ax.set_title("Typographical robustness - consistency")
-    ax.set_ylabel("Consistency (%)")
+    ax.set(title="Typographical robustness - consistency", ylabel="Consistency (%)")
     ax.set_xticks(x)
     ax.set_xticklabels(models)
     ax.set_ylim(0, 100)
@@ -291,19 +271,16 @@ def generate_plots():
     fig.savefig(plots_dir / "consistency.png")
     plt.close(fig)
 
-    # Accuracy and weighted F1: original text compared with text containing typos.
     for metric, title in (("accuracy", "Accuracy"), ("f1_weighted", "Weighted F1")):
         fig, axes = plt.subplots(1, 2, figsize=(11, 5))
 
         for level, ax in enumerate(axes, start=1):
             column = f"category_level_{level}"
-            original = results[f"original_{column}_{metric}"]
-            typo = results[f"typo_{column}_{metric}"]
-
-            ax.bar(x - width / 2, original * 100, width, label="Original")
-            ax.bar(x + width / 2, typo * 100, width, label="With typos")
-            ax.set_title(f"Level {level} {title}")
-            ax.set_ylabel(f"{title} (%)")
+            ax.bar(x - width / 2, results[f"original_{column}_{metric}"] * 100,
+                   width, label="Original")
+            ax.bar(x + width / 2, results[f"typo_{column}_{metric}"] * 100,
+                   width, label="With typos")
+            ax.set(title=f"Level {level} {title}", ylabel=f"{title} (%)")
             ax.set_xticks(x)
             ax.set_xticklabels(models)
             ax.set_ylim(0, 100)
@@ -317,7 +294,6 @@ def generate_plots():
     print(f"\nPlots saved in: {plots_dir}")
 
 
-# Generate plots once all parametrized model tests have finished.
 @pytest.fixture(scope="session", autouse=True)
 def create_plots(prepared_test_set):
     yield
@@ -330,6 +306,5 @@ def create_plots(prepared_test_set):
 @pytest.mark.parametrize("model_type", MODEL_TYPES, ids=MODEL_TYPES)
 def test_typographical_robustness(model_type, prepared_test_set):
     metrics = evaluate_model(model_type, prepared_test_set)
-
     assert metrics["n_articles"] > 0
     assert metrics["n_words_modified"] > 0

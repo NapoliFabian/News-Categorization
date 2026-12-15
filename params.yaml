@@ -1,13 +1,48 @@
-splitting:
+paths:
+  raw_dataset: data/raw/MN-DS-news-classification.csv
+  normalized_dataset: data/interim/normalization/MS-DS_dataset_normalized.csv
+
+  train_dataset: data/interim/train.csv
+  test_dataset: data/interim/test.csv
+
+  processed: data/processed
+  vectorizers: models/vectorizer
+  label_encoders: models/label_encoder
+  label_mappings: models/label_mappings.json
+
+
+  models: models
+  reports: reports/models
+
+  title_vectorizer: models/vectorizer/title_tfidf.pkl
+  content_vectorizer: models/vectorizer/content_tfidf.pkl
+
+
+columns:
+  title: title
+  content: content
+  level_1: category_level_1
+  level_2: category_level_2
+
+featurization:
+  title_max_features: 3000
+  content_max_features: 10000
+
+  ngram_min: 1
+  ngram_max: 1
+  ngram_range: [1, 1]
+  min_df: 1
+  max_df: 1.0
+
+  stop_words: "english" # or null
+  sublinear_tf: true
+
+
+split:
   train_size: 0.7
   test_size: 0.3
   random_state: 42
 
-normalization:
-  lemmatizer: none  # opzioni: wordnet, none
-
-featurization:
-  tfidf_max_features: 5000
 
 models:
   - logistic_regression
@@ -16,6 +51,7 @@ models:
   #- bert
   
 training:
+
   max_iter: 1000
   n_estimators: 100
   n_jobs: -1
@@ -23,12 +59,10 @@ training:
 
   bert:
     pretrained_model_name: bert-base-uncased
-    train_csv: data/interim/train.csv
-    test_csv: data/interim/test.csv
     max_length: 256
-    batch_size: 20
+    batch_size: 16
     epochs: 5
-    learning_rate: 2.0e-5
+    learning_rate: 0.00002
     weight_decay: 0.01
     dropout: 0.2
     label_smoothing_l1: 0.0

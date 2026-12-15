@@ -9,12 +9,15 @@ from pathlib import Path
 import pytest
 
 
-# Expected location: <repo>/tests/model/test_directional_expectation.py
+# --------------------------------------------------
+# INFERENCE LOADING
+# --------------------------------------------------
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 INFERENCE_PATHS = (
-    REPO_ROOT / "news_categorization/models/inference.py",
     REPO_ROOT / "news_categorization/modeling/inference.py",
+    REPO_ROOT / "news_categorization/models/inference.py",
     REPO_ROOT / "tests/model/inference.py",
 )
 
@@ -22,7 +25,10 @@ INFERENCE_PATHS = (
 def load_inference():
     for path in INFERENCE_PATHS:
         if path.is_file():
-            spec = importlib.util.spec_from_file_location("project_inference", path)
+            spec = importlib.util.spec_from_file_location(
+                "project_inference",
+                path
+            )
 
             if spec is not None and spec.loader is not None:
                 module = importlib.util.module_from_spec(spec)
@@ -38,17 +44,32 @@ def load_inference():
 inference = load_inference()
 
 
-# By default, use the available classical models.
-# Select one with MODEL_TYPE or several with MODEL_TYPES.
+# --------------------------------------------------
+# MODEL CONFIGURATION
+# --------------------------------------------------
+
+SUPPORTED_MODELS = inference.SUPPORTED_MODELS
+
 requested_models = os.getenv(
     "MODEL_TYPES",
     os.getenv("MODEL_TYPE", "")
 ).strip()
 
+
+params = inference.load_params()
+
+models_dir = Path(
+    params.get("paths", {}).get("models", "models")
+)
+
+if not models_dir.is_absolute():
+    models_dir = REPO_ROOT / models_dir
+
+
 if requested_models:
     MODEL_TYPES = tuple(
         dict.fromkeys(
-            inference.ALIASES.get(name.strip().lower(), name.strip().lower())
+            name.strip().lower()
             for name in requested_models.split(",")
             if name.strip()
         )
@@ -56,23 +77,26 @@ if requested_models:
 else:
     MODEL_TYPES = tuple(
         model_name
-        for model_name in sorted(inference.CLASSICAL)
-        if (inference.MODELS_DIR / f"{model_name}.pkl").is_file()
+        for model_name in sorted(SUPPORTED_MODELS)
+        if (models_dir / f"{model_name}.pkl").is_file()
     )
 
 
 if not MODEL_TYPES:
     raise RuntimeError(
-        "No classical model found. Check models/*.pkl or set MODEL_TYPE."
+        "No supported model found. Check models/*.pkl "
+        "or set MODEL_TYPE."
     )
 
 
-unsupported = set(MODEL_TYPES) - set(inference.CLASSICAL)
+unsupported = set(MODEL_TYPES) - SUPPORTED_MODELS
 
 if unsupported:
     raise ValueError(
-        "This simple test currently supports classical models only: "
+        "Unsupported models: "
         + ", ".join(sorted(unsupported))
+        + ". Available models: "
+        + ", ".join(sorted(SUPPORTED_MODELS))
     )
 
 
@@ -80,7 +104,6 @@ if unsupported:
 # ARTICLES
 # --------------------------------------------------
 
-# Original sports article.
 SPORTS_ARTICLE = """Thuram injury: Inter will not issue a statement after the medical tests.
 The tests the striker underwent after suffering a muscle problem in the
 Champions League revealed nothing concerning. However, the Frenchman will
@@ -89,7 +112,6 @@ for the upcoming matches. Meanwhile, Pio Esposito is preparing for the
 match against Torino."""
 
 
-# Political article.
 POLITICS_ARTICLE = """Government inquiry: The ministry will not issue a statement
 after the parliamentary review. The committee examined concerns about a
 public spending measure and found no evidence of wrongdoing. The minister
@@ -98,7 +120,6 @@ position before the next parliamentary session. Meanwhile, the opposition
 is preparing for the debate on the national budget."""
 
 
-# Technology article.
 TECHNOLOGY_ARTICLE = """Cybersecurity update: A software team has released a security
 patch for a widely used operating system after researchers identified a
 serious vulnerability. The update fixes a flaw that could allow malicious
@@ -107,11 +128,42 @@ Users are advised to install the latest version of the software to protect
 their devices and keep their systems secure."""
 
 
-# The sports article is compared against each different topic.
 CHANGED_ARTICLES = {
     "politics": POLITICS_ARTICLE,
     "technology": TECHNOLOGY_ARTICLE,
 }
+
+
+# --------------------------------------------------
+# HELPERS
+# --------------------------------------------------
+
+def split_article(article: str) -> tuple[str, str]:
+    """
+    Split an article into title and content.
+
+    The first line is treated as the title.
+    The remaining lines are treated as the content.
+    """
+
+    parts = article.strip().split("\n", 1)
+
+    title = parts[0].strip()
+    content = parts[1].strip() if len(parts) > 1 else ""
+
+    return title, content
+
+
+def predict_article(article: str, model_type: str) -> tuple[str, str]:
+    """Run inference using separate title and content fields."""
+
+    title, content = split_article(article)
+
+    return inference.predict_text(
+        title=title,
+        content=content,
+        model_type=model_type
+    )
 
 
 # --------------------------------------------------
@@ -122,7 +174,7 @@ CHANGED_ARTICLES = {
 def test_directional_expectation(model_type):
     """Check whether changing the article topic also changes its prediction."""
 
-    sports_prediction = inference.predict_text(
+    sports_prediction = predict_article(
         SPORTS_ARTICLE,
         model_type
     )
@@ -132,12 +184,13 @@ def test_directional_expectation(model_type):
     print(f"\nModel: {model_type}")
     print(
         f"Sports article: "
-        f"Level 1={sports_prediction[0]} | Level 2={sports_prediction[1]}"
+        f"Level 1={sports_prediction[0]} | "
+        f"Level 2={sports_prediction[1]}"
     )
 
     for topic, article in CHANGED_ARTICLES.items():
 
-        changed_prediction = inference.predict_text(
+        changed_prediction = predict_article(
             article,
             model_type
         )
@@ -165,8 +218,6 @@ def test_directional_expectation(model_type):
             f"{'YES' if prediction_changed else 'NO'}"
         )
 
-    # Both rewritten articles should produce a different prediction
-    # compared with the original sports article.
     failed_topics = [
         topic
         for topic, changed in predictions_changed.items()
