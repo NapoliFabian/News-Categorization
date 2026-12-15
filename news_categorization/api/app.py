@@ -4,8 +4,13 @@ import logging
 from fastapi import FastAPI, HTTPException
 
 from .predictor import Predictor
-from .schemas import PredictionRequest, PredictionResponse
-
+from .schemas import (
+    PredictionRequest,
+    PredictionResponse,
+    ModelsResponse,
+    BatchPredictionRequest,
+    BatchPredictionResponse,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +63,18 @@ def home():
         ],
     }
 
+# --------------------------------------------------
+# MODELS
+# --------------------------------------------------
+
+@app.get(
+    "/models",
+    response_model=ModelsResponse,
+)
+def get_models():
+
+    return app.state.predictor.get_models_status()
+
 
 # --------------------------------------------------
 # PREDICTION
@@ -96,6 +113,57 @@ def predict(request: PredictionRequest):
     except Exception as error:
 
         logger.exception("Prediction failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Internal prediction error.",
+        ) from error
+
+
+# --------------------------------------------------
+# BATCH PREDICTION
+# --------------------------------------------------
+
+@app.post(
+    "/predict/batch",
+    response_model=BatchPredictionResponse,
+)
+def predict_batch(request: BatchPredictionRequest):
+
+    try:
+
+        articles = [
+            (article.title, article.content)
+            for article in request.articles
+        ]
+
+        predictions = app.state.predictor.predict_batch(
+            model_type=request.model_type,
+            articles=articles,
+        )
+
+        return BatchPredictionResponse(
+            model_type=request.model_type,
+            predictions=predictions,
+        )
+
+    except ValueError as error:
+
+        raise HTTPException(
+            status_code=422,
+            detail=str(error),
+        ) from error
+
+    except FileNotFoundError as error:
+
+        raise HTTPException(
+            status_code=503,
+            detail=str(error),
+        ) from error
+
+    except Exception as error:
+
+        logger.exception("Batch prediction failed")
 
         raise HTTPException(
             status_code=500,

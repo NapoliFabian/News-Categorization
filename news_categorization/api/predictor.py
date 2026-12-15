@@ -21,6 +21,14 @@ TOP_K = 5
 
 class Predictor:
 
+
+    @property
+    def supported_models(self) -> list[str]:
+        """Return classic models from params.yaml plus BERT."""
+
+        return self.params["models"] + ["bert"]
+
+
     def __init__(self):
         self.params = inference.load_params()
 
@@ -295,6 +303,8 @@ class Predictor:
                 "Title and content cannot both be empty."
             )
 
+        if model_type not in self.supported_models:
+            raise ValueError(f"Unsupported model: {model_type}")
         if model_type == "bert":
 
             return self.predict_bert(
@@ -307,3 +317,49 @@ class Predictor:
             content,
             model_type,
         )
+
+    # --------------------------------------------------
+    # MODEL STATUS
+    # --------------------------------------------------
+
+    def get_models_status(self) -> dict:
+        """Return supported models and their current loading status."""
+
+        return {
+            "models": [
+                {
+                    "name": model_type,
+                    "loaded": (
+                        self.bert_backend is not None
+                        if model_type == "bert"
+                        else model_type in self.models
+                    ),
+                }
+                for model_type in self.supported_models
+            ],
+            "vectorizers_loaded": self.vectorizers is not None,
+        }
+
+
+    # --------------------------------------------------
+    # BATCH PREDICTION
+    # --------------------------------------------------
+
+    def predict_batch(
+        self,
+        model_type: str,
+        articles: list[tuple[str, str]],
+    ) -> list[PredictionResponse]:
+        """Generate predictions for multiple articles."""
+
+        if not articles:
+            raise ValueError("At least one article must be provided.")
+
+        return [
+            self.predict(
+                model_type=model_type,
+                title=title,
+                content=content,
+            )
+            for title, content in articles
+        ]

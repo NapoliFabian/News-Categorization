@@ -245,3 +245,109 @@ def test_predict_response(api_client):
 
     assert len(data["category_level_1"]["alternatives"]) == 5
     assert len(data["category_level_2"]["alternatives"]) == 5
+
+# --------------------------------------------------
+# MODELS ENDPOINT
+# --------------------------------------------------
+
+def test_get_models(api_client):
+    """Check that the API returns the supported models and loading status."""
+
+    client, predictor = api_client
+
+    expected = {
+        "models": [
+            {"name": "logistic_regression", "loaded": False},
+            {"name": "random_forest", "loaded": False},
+            {"name": "knn", "loaded": False},
+            {"name": "bert", "loaded": False},
+        ],
+        "vectorizers_loaded": False,
+    }
+
+    predictor.get_models_status.return_value = expected
+
+    response = client.get("/models")
+
+    assert response.status_code == 200
+    assert response.json() == expected
+
+    predictor.get_models_status.assert_called_once()
+
+
+# --------------------------------------------------
+# BATCH PREDICTION
+# --------------------------------------------------
+def test_predict_batch_empty(api_client):
+    """Check that an empty batch is rejected."""
+
+    client, predictor = api_client
+
+    predictor.predict_batch.side_effect = ValueError(
+        "At least one article must be provided."
+    )
+
+    response = client.post(
+        "/predict/batch",
+        json={
+            "model_type": "logistic_regression",
+            "articles": [],
+        },
+    )
+
+    assert response.status_code == 422
+
+    assert response.json()["detail"] == (
+        "At least one article must be provided."
+    )
+    
+def test_predict_batch_success(api_client):
+    """Check that multiple articles receive individual predictions."""
+
+    client, predictor = api_client
+
+    predictor.predict_batch.return_value = [
+        PREDICTION,
+        PREDICTION,
+    ]
+
+    response = client.post(
+        "/predict/batch",
+        json={
+            "model_type": "logistic_regression",
+            "articles": [
+                {
+                    "title": "Inter wins against Milan",
+                    "content": "Inter secured an important victory.",
+                },
+                {
+                    "title": "New scientific discovery",
+                    "content": "Researchers announced an important discovery.",
+                },
+            ],
+        },
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["model_type"] == "logistic_regression"
+    assert len(data["predictions"]) == 2
+
+    assert data["predictions"][0] == PREDICTION
+    assert data["predictions"][1] == PREDICTION
+
+    predictor.predict_batch.assert_called_once_with(
+        model_type="logistic_regression",
+        articles=[
+            (
+                "Inter wins against Milan",
+                "Inter secured an important victory.",
+            ),
+            (
+                "New scientific discovery",
+                "Researchers announced an important discovery.",
+            ),
+        ],
+    )

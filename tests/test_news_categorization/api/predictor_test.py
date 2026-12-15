@@ -40,12 +40,18 @@ LABEL_MAPPINGS = {
 
 @pytest.fixture
 def predictor(monkeypatch):
-    """Create a Predictor with mocked configuration and label mappings."""
+    params = {
+        "models": [
+            "logistic_regression",
+            "random_forest",
+            "knn",
+        ],
+    }
 
     monkeypatch.setattr(
         inference,
         "load_params",
-        lambda: {"test": "params"},
+        lambda: params,
     )
 
     monkeypatch.setattr(
@@ -291,3 +297,80 @@ def test_predict_bert_and_cache(predictor, monkeypatch):
 
     assert len(result.category_level_1.alternatives) == 5
     assert len(result.category_level_2.alternatives) == 5
+
+
+def test_get_models_status(predictor):
+    """Check that model loading status reflects the current cache."""
+
+    status = predictor.get_models_status()
+
+    assert all(
+        not model["loaded"]
+        for model in status["models"]
+    )
+
+    assert status["vectorizers_loaded"] is False
+
+    # Simulate loaded models.
+    predictor.models["logistic_regression"] = Mock()
+    predictor.vectorizers = (Mock(), Mock())
+    predictor.bert_backend = Mock()
+
+    status = predictor.get_models_status()
+
+    loaded_models = {
+        model["name"]: model["loaded"]
+        for model in status["models"]
+    }
+
+    assert loaded_models["logistic_regression"] is True
+    assert loaded_models["random_forest"] is False
+    assert loaded_models["knn"] is False
+    assert loaded_models["bert"] is True
+
+    assert status["vectorizers_loaded"] is True
+
+def test_predict_batch(predictor):
+    """Check that batch prediction processes every article."""
+
+    predictor.predict = Mock(
+        side_effect=["prediction_1", "prediction_2"]
+    )
+
+    articles = [
+        ("First title", "First content"),
+        ("Second title", "Second content"),
+    ]
+
+    results = predictor.predict_batch(
+        model_type="logistic_regression",
+        articles=articles,
+    )
+
+    assert results == ["prediction_1", "prediction_2"]
+    assert predictor.predict.call_count == 2
+
+    predictor.predict.assert_any_call(
+        model_type="logistic_regression",
+        title="First title",
+        content="First content",
+    )
+
+    predictor.predict.assert_any_call(
+        model_type="logistic_regression",
+        title="Second title",
+        content="Second content",
+    )
+
+
+def test_predict_batch_empty(predictor):
+    """Check that an empty batch raises ValueError."""
+
+    with pytest.raises(
+        ValueError,
+        match="At least one article must be provided",
+    ):
+        predictor.predict_batch(
+            model_type="logistic_regression",
+            articles=[],
+        )

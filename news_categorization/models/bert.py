@@ -96,17 +96,72 @@ class BertClassifier(nn.Module):
 # --------------------------------------------------
 
 class BertPredictor:
-    """Pickle-friendly predictor used by evaluate.py."""
+    """BERT predictor with cached artifacts and probability output."""
 
     def __init__(self, artifact_dir, test_csv, batch_size=32):
+
         self.artifact_dir = Path(artifact_dir)
         self.test_csv = Path(test_csv)
         self.batch_size = batch_size
 
+        self.config = None
+        self.device = None
+        self.tokenizer = None
+        self.model = None
+
+    # --------------------------------------------------
+    # ARTIFACT LOADING
+    # --------------------------------------------------
+
+    def _load_artifacts(self):
+
+        if self.model is not None:
+            return
+
+        with open(
+            self.artifact_dir / "bert_config.json",
+            encoding="utf-8",
+        ) as file:
+            self.config = json.load(file)
+
+        self.device = torch.device(
+            "cuda" if torch.cuda.is_available() else "cpu"
+        )
+
+        self.tokenizer = AutoTokenizer.from_pretrained(
+            self.artifact_dir / "tokenizer"
+        )
+
+        self.model = BertClassifier(
+            self.config["pretrained_model_name"],
+            self.config["num_classes_l1"],
+            self.config["num_classes_l2"],
+            self.config["dropout"],
+        ).to(self.device)
+
+        self.model.load_state_dict(
+            torch.load(
+                self.artifact_dir / "model_weights.pt",
+                map_location=self.device,
+                weights_only=True,
+            )
+        )
+
+        self.model.eval()
+
+    # --------------------------------------------------
+    # INPUT
+    # --------------------------------------------------
+
     def _texts(self, data):
+
         if data is None:
+
             if not self.test_csv.exists():
-                raise FileNotFoundError(f"Test CSV not found: {self.test_csv}")
+                raise FileNotFoundError(
+                    f"Test CSV not found: {self.test_csv}"
+                )
+
             data = pd.read_csv(self.test_csv)
 
         if not isinstance(data, pd.DataFrame):
@@ -125,67 +180,86 @@ class BertPredictor:
 
         return titles, contents
 
-    def predict(self, data=None):
+    # --------------------------------------------------
+    # PROBABILITIES
+    # --------------------------------------------------
+
+    @torch.inference_mode()
+    def predict_proba(self, data=None):
+
         titles, contents = self._texts(data)
 
-        with open(self.artifact_dir / "bert_config.json", encoding="utf-8") as file:
-            config = json.load(file)
+        self._load_artifacts()
 
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        probabilities_l1 = []
+        probabilities_l2 = []
 
-        tokenizer = AutoTokenizer.from_pretrained(
-            self.artifact_dir / "tokenizer"
-        )
+        for start in range(0, len(titles), self.batch_size):
 
-        model = BertClassifier(
-            config["pretrained_model_name"],
-            config["num_classes_l1"],
-            config["num_classes_l2"],
-            config["dropout"],
-        ).to(device)
+            end = start + self.batch_size
 
-        model.load_state_dict(
-            torch.load(
-                self.artifact_dir / "model_weights.pt",
-                map_location=device,
+            batch = self.tokenizer(
+                titles[start:end],
+                contents[start:end],
+                max_length=self.config["max_length"],
+                truncation="only_second",
+                padding="max_length",
+                return_tensors="pt",
             )
-        )
 
-        model.eval()
+            logits_l1, logits_l2 = self.model(
+                batch["input_ids"].to(self.device),
+                batch["attention_mask"].to(self.device),
+                batch["token_type_ids"].to(self.device),
+            )
 
-        predictions = []
+            probabilities_l1.append(
+                torch.softmax(logits_l1, dim=1).cpu().numpy()
+            )
 
-        with torch.no_grad():
-            for start in range(0, len(titles), self.batch_size):
-                end = start + self.batch_size
+            probabilities_l2.append(
+                torch.softmax(logits_l2, dim=1).cpu().numpy()
+            )
 
-                batch = tokenizer(
-                    titles[start:end],
-                    contents[start:end],
-                    max_length=config["max_length"],
-                    truncation="only_second",
-                    padding=True,
-                    return_tensors="pt",
-                )
-
-                logits_l1, logits_l2 = model(
-                    batch["input_ids"].to(device),
-                    batch["attention_mask"].to(device),
-                    batch["token_type_ids"].to(device),
-                )
-
-                predictions.append(
-                    torch.stack(
-                        (logits_l1.argmax(1), logits_l2.argmax(1)),
-                        dim=1,
-                    ).cpu().numpy()
-                )
+        if not titles:
+            return (
+                np.empty((0, self.config["num_classes_l1"])),
+                np.empty((0, self.config["num_classes_l2"])),
+            )
 
         return (
-            np.concatenate(predictions)
-            if predictions
-            else np.empty((0, 2), dtype=np.int64)
+            np.concatenate(probabilities_l1),
+            np.concatenate(probabilities_l2),
         )
+
+    # --------------------------------------------------
+    # PREDICTIONS
+    # --------------------------------------------------
+
+    def predict(self, data=None):
+
+        probabilities_l1, probabilities_l2 = self.predict_proba(data)
+
+        if len(probabilities_l1) == 0:
+            return np.empty((0, 2), dtype=np.int64)
+
+        return np.column_stack((
+            probabilities_l1.argmax(axis=1),
+            probabilities_l2.argmax(axis=1),
+        ))
+
+    # --------------------------------------------------
+    # PICKLE SUPPORT
+    # --------------------------------------------------
+
+    def __getstate__(self):
+
+        state = self.__dict__.copy()
+
+        for key in ("config", "device", "tokenizer", "model"):
+            state[key] = None
+
+        return state
 
 
 # --------------------------------------------------
