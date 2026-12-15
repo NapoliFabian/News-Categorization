@@ -48,7 +48,7 @@ models:
   - logistic_regression
   - random_forest
   - knn
-  #- bert
+  - bert_uncased
   
 training:
 
@@ -60,8 +60,8 @@ training:
   bert:
     pretrained_model_name: bert-base-uncased
     max_length: 256
-    batch_size: 4
-    epochs: 5
+    batch_size: 16
+    epochs: 1
     learning_rate: 0.00002
     weight_decay: 0.01
     dropout: 0.2

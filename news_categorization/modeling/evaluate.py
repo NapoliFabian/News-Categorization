@@ -36,7 +36,7 @@ def resolve(root, path):
 
 
 def experiment_name(model_type, params):
-    if model_type == "bert":
+    if model_type == "bert_uncased":
         return "experiment_bert"
 
     tfidf = params["featurization"]
@@ -204,7 +204,7 @@ def run_evaluation(model_type, source, root, params):
     init_mlflow()
     model, run_id = load_model(model_type, source, root, params)
 
-    if model_type == "bert":
+    if model_type == "bert_uncased":
         cfg = params.get("training", {}).get("bert", {})
         test_csv = resolve(root, cfg.get("test_csv", "data/interim/test.csv"))
         data = pd.read_csv(test_csv)
@@ -269,7 +269,7 @@ def main():
     parser.add_argument(
         "--model-type",
         required=True,
-        choices=["logistic_regression", "random_forest", "knn", "bert"],
+        choices=["logistic_regression", "random_forest", "knn", "bert_uncased"],
     )
     parser.add_argument("--source", choices=["local", "mlflow"], default="local")
     args = parser.parse_args()

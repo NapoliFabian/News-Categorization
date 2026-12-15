@@ -58,24 +58,6 @@ stages:
       outs:
         - models/${item}.pkl
 
-  training_bert:
-    cmd: >-
-      python -m news_categorization.modeling.train
-      --model-type bert
-
-    deps:
-      - news_categorization/modeling/train.py
-      - news_categorization/models/bert.py
-      - data/interim/train.csv
-
-    params:
-      - training
-      - models
-      - paths
-
-    outs:
-      - models/bert_uncased.pkl
-      - models/bert_uncased/
   evaluation:
     foreach: ${models}
     do:
@@ -95,23 +77,3 @@ stages:
         - models
       outs:
         - reports/models/${item}
-
-  evaluation_bert:
-      cmd: >-
-        python -m news_categorization.modeling.evaluate
-        --model-type bert
-        --source local
-
-      deps:
-        - news_categorization/modeling/evaluate.py
-        - news_categorization/models/bert.py
-        - models/bert_uncased.pkl
-        - models/bert_uncased/
-        - data/interim/test.csv
-
-      params:
-        - training.bert
-        - paths
-
-      outs:
-        - reports/models/bert_uncased

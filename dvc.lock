@@ -159,7 +159,7 @@ stages:
       size: 3470
     - path: models/vectorizer
       hash: md5
-      md5: 6ca8cc1d391dbaef48a57810e9770309.dir
+      md5: bb8f632a605db37bd6cb1c50d73ac58e.dir
       size: 481274
       nfiles: 2
   training@logistic_regression:
@@ -180,8 +180,8 @@ stages:
       size: 69992
     - path: news_categorization/modeling/train.py
       hash: md5
-      md5: 3ae7d89537b1e63ba531b688117c84c4
-      size: 5350
+      md5: ed8367caf425ed8227bd44494931c5ab
+      size: 5366
     params:
       params.yaml:
         featurization:
@@ -200,6 +200,7 @@ stages:
         - logistic_regression
         - random_forest
         - knn
+        - bert_uncased
         paths.models: models
         paths.processed: data/processed
         training:
@@ -210,8 +211,8 @@ stages:
           bert:
             pretrained_model_name: bert-base-uncased
             max_length: 256
-            batch_size: 4
-            epochs: 5
+            batch_size: 16
+            epochs: 1
             learning_rate: 2e-05
             weight_decay: 0.01
             dropout: 0.2
@@ -252,8 +253,8 @@ stages:
       size: 13107166
     - path: news_categorization/modeling/evaluate.py
       hash: md5
-      md5: 9efdcd29ca75d2bfee40d1fa42e5baa0
-      size: 10386
+      md5: 45f4ea06cb5de115e7b12d061e35b1d6
+      size: 10410
     params:
       params.yaml:
         featurization:
@@ -272,6 +273,7 @@ stages:
         - logistic_regression
         - random_forest
         - knn
+        - bert_uncased
         paths:
           raw_dataset: data/raw/MN-DS-news-classification.csv
           normalized_dataset: 
@@ -309,8 +311,8 @@ stages:
       size: 69992
     - path: news_categorization/modeling/train.py
       hash: md5
-      md5: 3ae7d89537b1e63ba531b688117c84c4
-      size: 5350
+      md5: ed8367caf425ed8227bd44494931c5ab
+      size: 5366
     params:
       params.yaml:
         featurization:
@@ -329,6 +331,7 @@ stages:
         - logistic_regression
         - random_forest
         - knn
+        - bert_uncased
         paths.models: models
         paths.processed: data/processed
         training:
@@ -339,8 +342,8 @@ stages:
           bert:
             pretrained_model_name: bert-base-uncased
             max_length: 256
-            batch_size: 4
-            epochs: 5
+            batch_size: 16
+            epochs: 1
             learning_rate: 2e-05
             weight_decay: 0.01
             dropout: 0.2
@@ -381,8 +384,8 @@ stages:
       size: 647684802
     - path: news_categorization/modeling/evaluate.py
       hash: md5
-      md5: 9efdcd29ca75d2bfee40d1fa42e5baa0
-      size: 10386
+      md5: 45f4ea06cb5de115e7b12d061e35b1d6
+      size: 10410
     params:
       params.yaml:
         featurization:
@@ -401,6 +404,7 @@ stages:
         - logistic_regression
         - random_forest
         - knn
+        - bert_uncased
         paths:
           raw_dataset: data/raw/MN-DS-news-classification.csv
           normalized_dataset: 
@@ -615,8 +619,8 @@ stages:
       size: 69992
     - path: news_categorization/modeling/train.py
       hash: md5
-      md5: 3ae7d89537b1e63ba531b688117c84c4
-      size: 5350
+      md5: ed8367caf425ed8227bd44494931c5ab
+      size: 5366
     params:
       params.yaml:
         featurization:
@@ -635,6 +639,7 @@ stages:
         - logistic_regression
         - random_forest
         - knn
+        - bert_uncased
         paths.models: models
         paths.processed: data/processed
         training:
@@ -645,8 +650,8 @@ stages:
           bert:
             pretrained_model_name: bert-base-uncased
             max_length: 256
-            batch_size: 4
-            epochs: 5
+            batch_size: 16
+            epochs: 1
             learning_rate: 2e-05
             weight_decay: 0.01
             dropout: 0.2
@@ -687,8 +692,8 @@ stages:
       size: 40750447
     - path: news_categorization/modeling/evaluate.py
       hash: md5
-      md5: 9efdcd29ca75d2bfee40d1fa42e5baa0
-      size: 10386
+      md5: 45f4ea06cb5de115e7b12d061e35b1d6
+      size: 10410
     params:
       params.yaml:
         featurization:
@@ -707,6 +712,7 @@ stages:
         - logistic_regression
         - random_forest
         - knn
+        - bert_uncased
         paths:
           raw_dataset: data/raw/MN-DS-news-classification.csv
           normalized_dataset: 
@@ -822,8 +828,8 @@ stages:
       size: 5350
     - path: news_categorization/models/bert.py
       hash: md5
-      md5: b0dc5cc02157efa569b982e9718568e3
-      size: 14283
+      md5: 4dc4ae550b48bc9b577b6270074dcbd7
+      size: 16088
     params:
       params.yaml:
         models:
@@ -853,7 +859,7 @@ stages:
             pretrained_model_name: bert-base-uncased
             max_length: 256
             batch_size: 16
-            epochs: 3
+            epochs: 1
             learning_rate: 2e-05
             weight_decay: 0.01
             dropout: 0.2
@@ -870,10 +876,141 @@ stages:
     outs:
     - path: models/bert_uncased.pkl
       hash: md5
-      md5: fda4ee2d105d44863a0db21470e73a93
-      size: 310
+      md5: 134a3393e49ad9fc04bc8166741b5f36
+      size: 352
     - path: models/bert_uncased/
       hash: md5
-      md5: 1466da47e9b8d2a419e107d50259f0ab.dir
+      md5: 479ea126045ef270d8072b27f4036b99.dir
       size: 439117542
       nfiles: 5
+  training@bert_uncased:
+    cmd: python -m news_categorization.modeling.train --model-type bert_uncased
+    deps:
+    - path: data/processed/x_train.npz
+      hash: md5
+      md5: 08f2d4882f398b0a22d77dfe4ae17c17
+      size: 15457421
+    - path: data/processed/y_train_l1.npy
+      hash: md5
+      md5: ae2688b2053a1c87a420b4e244c10872
+      size: 69992
+    - path: data/processed/y_train_l2.npy
+      hash: md5
+      md5: 833c2cab6eed46b65076440712441244
+      size: 69992
+    - path: news_categorization/modeling/train.py
+      hash: md5
+      md5: ed8367caf425ed8227bd44494931c5ab
+      size: 5366
+    params:
+      params.yaml:
+        featurization:
+          title_max_features: 3000
+          content_max_features: 10000
+          ngram_min: 1
+          ngram_max: 1
+          ngram_range:
+          - 1
+          - 1
+          min_df: 1
+          max_df: 1.0
+          stop_words: english
+          sublinear_tf: true
+        models:
+        - logistic_regression
+        - random_forest
+        - knn
+        - bert_uncased
+        paths.models: models
+        paths.processed: data/processed
+        training:
+          max_iter: 1000
+          n_estimators: 100
+          n_jobs: -1
+          random_state: 42
+          bert:
+            pretrained_model_name: bert-base-uncased
+            max_length: 256
+            batch_size: 16
+            epochs: 1
+            learning_rate: 2e-05
+            weight_decay: 0.01
+            dropout: 0.2
+            label_smoothing_l1: 0.0
+            label_smoothing_l2: 0.05
+            loss_weight_l1: 1.0
+            loss_weight_l2: 1.0
+            use_class_weights: true
+          knn:
+            n_neighbors: 5
+            weights: distance
+            metric: cosine
+            n_jobs: -1
+    outs:
+    - path: models/bert_uncased.pkl
+      hash: md5
+      md5: 134a3393e49ad9fc04bc8166741b5f36
+      size: 352
+  evaluation@bert_uncased:
+    cmd: python -m news_categorization.modeling.evaluate --model-type 
+      bert_uncased --source local
+    deps:
+    - path: data/processed/x_test.npz
+      hash: md5
+      md5: 255193e8d720afa13f632044f24f2b05
+      size: 3819676
+    - path: data/processed/y_test_l1.npy
+      hash: md5
+      md5: 80d1f424984a1168876f2b8343ea5ead
+      size: 17600
+    - path: data/processed/y_test_l2.npy
+      hash: md5
+      md5: 0ba4b916a7fcae96a24d486f01c3fd66
+      size: 17600
+    - path: models/bert_uncased.pkl
+      hash: md5
+      md5: 134a3393e49ad9fc04bc8166741b5f36
+      size: 352
+    - path: news_categorization/modeling/evaluate.py
+      hash: md5
+      md5: 45f4ea06cb5de115e7b12d061e35b1d6
+      size: 10410
+    params:
+      params.yaml:
+        featurization:
+          title_max_features: 3000
+          content_max_features: 10000
+          ngram_min: 1
+          ngram_max: 1
+          ngram_range:
+          - 1
+          - 1
+          min_df: 1
+          max_df: 1.0
+          stop_words: english
+          sublinear_tf: true
+        models:
+        - logistic_regression
+        - random_forest
+        - knn
+        - bert_uncased
+        paths:
+          raw_dataset: data/raw/MN-DS-news-classification.csv
+          normalized_dataset: 
+            data/interim/normalization/MS-DS_dataset_normalized.csv
+          train_dataset: data/interim/train.csv
+          test_dataset: data/interim/test.csv
+          processed: data/processed
+          vectorizers: models/vectorizer
+          label_encoders: models/label_encoder
+          label_mappings: models/label_mappings.json
+          models: models
+          reports: reports/models
+          title_vectorizer: models/vectorizer/title_tfidf.pkl
+          content_vectorizer: models/vectorizer/content_tfidf.pkl
+    outs:
+    - path: reports/models/bert_uncased
+      hash: md5
+      md5: 6bd75f5f95c15bdbbaffaf69705b1a8a.dir
+      size: 150758
+      nfiles: 4
