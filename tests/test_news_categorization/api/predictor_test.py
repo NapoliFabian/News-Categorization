@@ -1,19 +1,7 @@
-"""
-Tests for the Predictor class.
-
-These tests verify model loading, artifact caching, hierarchical
-predictions, probability ranking, and input validation.
-
-Mock objects are used to avoid loading real ML models and BERT artifacts.
-"""
-
-import sys
-from types import ModuleType
 from unittest.mock import Mock
 
 import numpy as np
 import pytest
-import torch
 from scipy.sparse import csr_matrix
 
 from news_categorization.api.predictor import Predictor
@@ -93,6 +81,18 @@ class FakeClassicModel:
             np.array([[0.05, 0.60, 0.10, 0.08, 0.07, 0.05, 0.05]]),
         ]
 
+
+class FakeBertModel:
+
+    def __init__(self):
+        self.calls = 0
+
+    def predict_proba(self, df):
+        self.calls += 1
+        return (
+            np.array([[0.70, 0.10, 0.08, 0.05, 0.03, 0.02, 0.02]]),
+            np.array([[0.05, 0.60, 0.10, 0.08, 0.07, 0.05, 0.05]]),
+        )
 
 
 def test_predict_empty_input(predictor):
@@ -241,59 +241,41 @@ def test_predict_classic_and_cache(predictor, monkeypatch):
 # --------------------------------------------------
 
 def test_predict_bert_and_cache(predictor, monkeypatch):
-    """Check BERT predictions, probability conversion, and backend caching."""
+    """Check BERT predictions, probability conversion, and model caching."""
 
-    backend = Mock()
+    bert_model = FakeBertModel()
+    load_model = Mock(return_value=bert_model)
+    monkeypatch.setattr(inference, "load_model", load_model)
 
-    backend.predict.return_value = (
-        torch.tensor([[4.0, 3.0, 2.0, 1.0, 0.0, -1.0, -2.0]]),
-        torch.tensor([[0.0, 4.0, 3.0, 2.0, 1.0, -1.0, -2.0]]),
-    )
-
-    backend_class = Mock(return_value=backend)
-
-    # Replace BertBackend with a mock class.
-    fake_module = ModuleType(
-        "news_categorization.api.bert_backend"
-    )
-
-    fake_module.BertBackend = backend_class
-
-    monkeypatch.setitem(
-        sys.modules,
-        "news_categorization.api.bert_backend",
-        fake_module,
-    )
-
-    # First prediction: BERT backend is initialized.
+    # First prediction: BERT model is loaded and cached.
     result = predictor.predict(
-        model_type="bert",
+        model_type="bert_uncased",
         title="Test title",
         content="Test content",
     )
 
-    # Second prediction: the existing backend is reused.
+    # Second prediction: the cached model is reused.
     predictor.predict(
-        model_type="bert",
+        model_type="bert_uncased",
         title="Another title",
         content="Another content",
     )
 
-    backend_class.assert_called_once_with(
-        params=predictor.params,
-        mappings=predictor.mappings,
+    load_model.assert_called_once_with(
+        "bert_uncased",
+        predictor.params,
     )
 
-    assert backend.predict.call_count == 2
+    assert bert_model.calls == 2
 
     # Check predicted labels.
-    assert result.model_type == "bert"
+    assert result.model_type == "bert_uncased"
     assert result.category_level_1.label == "level1_0"
     assert result.category_level_2.label == "level2_1"
 
     # Check that probabilities are generated and alternatives are returned.
-    assert 0 < result.category_level_1.probability < 1
-    assert 0 < result.category_level_2.probability < 1
+    assert 0 < result.category_level_1.probability <= 1
+    assert 0 < result.category_level_2.probability <= 1
 
     assert len(result.category_level_1.alternatives) == 5
     assert len(result.category_level_2.alternatives) == 5
@@ -313,8 +295,8 @@ def test_get_models_status(predictor):
 
     # Simulate loaded models.
     predictor.models["logistic_regression"] = Mock()
+    predictor.models["bert_uncased"] = Mock()
     predictor.vectorizers = (Mock(), Mock())
-    predictor.bert_backend = Mock()
 
     status = predictor.get_models_status()
 
@@ -326,9 +308,46 @@ def test_get_models_status(predictor):
     assert loaded_models["logistic_regression"] is True
     assert loaded_models["random_forest"] is False
     assert loaded_models["knn"] is False
-    assert loaded_models["bert"] is True
+    assert loaded_models["bert_uncased"] is True
 
     assert status["vectorizers_loaded"] is True
+
+
+def test_predict_voting(predictor, monkeypatch):
+    """Check ensemble voting across classic models and BERT."""
+
+    classic_model = FakeClassicModel()
+    bert_model = FakeBertModel()
+
+    def fake_load_model(model_type, params):
+        if model_type == "bert_uncased":
+            return bert_model
+        return classic_model
+
+    monkeypatch.setattr(inference, "load_model", fake_load_model)
+    monkeypatch.setattr(
+        inference,
+        "load_vectorizers",
+        lambda params: (FakeVectorizer(), FakeVectorizer()),
+    )
+    monkeypatch.setattr(
+        inference,
+        "normalize_text",
+        lambda text: text,
+    )
+
+    result = predictor.predict(
+        model_type="voting",
+        title="Test title",
+        content="Test content",
+    )
+
+    assert result.model_type == "voting"
+    assert result.category_level_1.label == "level1_0"
+    assert result.category_level_2.label == "level2_1"
+    assert len(result.category_level_1.alternatives) == 5
+    assert len(result.category_level_2.alternatives) == 5
+
 
 def test_predict_batch(predictor):
     """Check that batch prediction processes every article."""

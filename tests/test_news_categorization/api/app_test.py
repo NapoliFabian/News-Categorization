@@ -100,7 +100,7 @@ def test_home(api_client):
     assert "logistic_regression" in data["supported_models"]
     assert "random_forest" in data["supported_models"]
     assert "knn" in data["supported_models"]
-    assert "bert" in data["supported_models"]
+    assert "bert_uncased" in data["supported_models"]
 
 
 
