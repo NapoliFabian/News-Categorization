@@ -56,27 +56,13 @@ def init_mlflow():
 
 
 def load_model(model_type, source, root, params):
-    models_dir = resolve(root, params["paths"].get("models", "models"))
-
-    if source == "local":
-        model_path = models_dir / f"{model_type}.pkl"
-        if not model_path.is_file():
-            raise FileNotFoundError(f"Model not found: {model_path}")
-
-        with open(model_path, "rb") as file:
-            return pickle.load(file), None
-
-    if model_type == "bert":
-        raise ValueError("BERT currently supports local loading only.")
 
     experiment = experiment_name(model_type, params)
+
     mlflow.set_experiment(experiment)
 
     client = MlflowClient()
     exp = client.get_experiment_by_name(experiment)
-
-    if exp is None:
-        raise ValueError(f"MLflow experiment not found: {experiment}")
 
     runs = client.search_runs(
         experiment_ids=[exp.experiment_id],
@@ -93,8 +79,19 @@ def load_model(model_type, source, root, params):
     if run is None:
         raise ValueError(f"No training run found for {model_type}.")
 
-    uri = f"runs:/{run.info.run_id}/model"
-    return mlflow.sklearn.load_model(uri), run.info.run_id
+    if source == "local":
+
+        models_dir = resolve(root, params["paths"].get("models", "models"))
+        model_path = models_dir / f"{model_type}.pkl"
+
+        with open(model_path, "rb") as file:
+            model = pickle.load(file)
+
+    else:
+        uri = f"runs:/{run.info.run_id}/model"
+        model = mlflow.sklearn.load_model(uri)
+
+    return model, run.info.run_id
 
 
 def level_metrics(y_true, y_pred):
@@ -180,24 +177,26 @@ def save_reports(metrics, y_true, y_pred, output_dir, model_type):
         plt.close(fig)
 
 
-def log_evaluation(metrics, output_dir, model_type, params, run_id=None):
-    mlflow.set_experiment(experiment_name(model_type, params))
-    context = (
-        mlflow.start_run(run_id=run_id)
-        if run_id else mlflow.start_run(run_name=f"evaluation_{model_type}")
-    )
+def log_evaluation(metrics, output_dir, model_type, params, run_id):
 
-    with context:
-        mlflow.log_param("evaluation.model_type", model_type)
-        mlflow.log_param("evaluation.n_test_samples", metrics["n_test_samples"])
+    with mlflow.start_run(run_id=run_id):
+
+        mlflow.log_param(
+            "evaluation.n_test_samples",
+            metrics["n_test_samples"],
+        )
 
         for section in ("category_level_1", "category_level_2", "joint_exact"):
+
             mlflow.log_metrics({
                 f"evaluation.{section}.{key}": value
                 for key, value in metrics[section].items()
             })
 
-        mlflow.log_artifacts(str(output_dir), artifact_path="evaluation_report")
+        mlflow.log_artifacts(
+            str(output_dir),
+            artifact_path="evaluation_report",
+        )
 
 
 def run_evaluation(model_type, source, root, params):

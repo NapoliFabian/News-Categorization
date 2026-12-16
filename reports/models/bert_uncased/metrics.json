@@ -1,0 +1,26 @@
+{
+  "model_name": "bert_uncased",
+  "model_source": "local",
+  "n_test_samples": 2184,
+  "category_level_1": {
+    "accuracy": 0.8012820512820513,
+    "recall_macro": 0.8148298614351351,
+    "recall_weighted": 0.8012820512820513,
+    "f1_macro": 0.801810634134471,
+    "f1_weighted": 0.7970761116733837
+  },
+  "category_level_2": {
+    "accuracy": 0.3873626373626374,
+    "recall_macro": 0.3871976647206004,
+    "recall_weighted": 0.3873626373626374,
+    "f1_macro": 0.3094310572343572,
+    "f1_weighted": 0.30964926304266693
+  },
+  "joint_exact": {
+    "exact_accuracy": 0.3727106227106227,
+    "recall_macro": 0.22067687747035575,
+    "exact_recall_weighted": 0.3727106227106227,
+    "exact_f1_macro": 0.1819130633178583,
+    "exact_f1_weighted": 0.30730510930586274
+  }
+}

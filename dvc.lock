@@ -159,7 +159,11 @@ stages:
       size: 3470
     - path: models/vectorizer
       hash: md5
+<<<<<<< Updated upstream
       md5: 6ca8cc1d391dbaef48a57810e9770309.dir
+=======
+      md5: 5df546f8c62c94a5120a43fedb907cec.dir
+>>>>>>> Stashed changes
       size: 481274
       nfiles: 2
   training@logistic_regression:
@@ -180,8 +184,13 @@ stages:
       size: 69992
     - path: news_categorization/modeling/train.py
       hash: md5
+<<<<<<< Updated upstream
       md5: 3ae7d89537b1e63ba531b688117c84c4
       size: 5350
+=======
+      md5: 1aa8adab5848275a556cf08f5f1f8edd
+      size: 5360
+>>>>>>> Stashed changes
     params:
       params.yaml:
         featurization:
@@ -252,8 +261,13 @@ stages:
       size: 13107166
     - path: news_categorization/modeling/evaluate.py
       hash: md5
+<<<<<<< Updated upstream
       md5: 9efdcd29ca75d2bfee40d1fa42e5baa0
       size: 10386
+=======
+      md5: 038020f6725f812091ed5b05645c762f
+      size: 9974
+>>>>>>> Stashed changes
     params:
       params.yaml:
         featurization:
