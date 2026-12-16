@@ -1,3 +1,4 @@
 model_type,n_articles,n_words_modified,level_1_consistency,level_2_consistency,joint_consistency,original_category_level_1_accuracy,original_category_level_1_f1_weighted,typo_category_level_1_accuracy,typo_category_level_1_f1_weighted,original_category_level_2_accuracy,original_category_level_2_f1_weighted,typo_category_level_2_accuracy,typo_category_level_2_f1_weighted
 knn,100,1545,0.84,0.78,0.78,0.75,0.7476278998779,0.68,0.6654454175518921,0.57,0.5547142857142857,0.55,0.5361666666666667
 logistic_regression,100,1545,0.94,0.83,0.81,0.81,0.809937918828752,0.83,0.83147990316021,0.7,0.6890000000000001,0.63,0.6220476190476191
+random_forest,100,1545,0.99,0.89,0.88,0.74,0.7369900361935966,0.73,0.7277392869428474,0.69,0.6739999999999999,0.69,0.6846666666666666

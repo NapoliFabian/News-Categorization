@@ -208,7 +208,7 @@ def test_main_bert(project_env):
     expected_models_dir = root / "models"
 
     with (
-        patch("sys.argv", ["train.py", "--model-type", "bert"]),
+        patch("sys.argv", ["train.py", "--model-type", "bert_uncased"]),
         patch.object(train, "repo_root", return_value=root),
         patch.object(train, "train_bert_model") as mock_train_bert,
     ):

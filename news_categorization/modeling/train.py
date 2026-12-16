@@ -174,7 +174,7 @@ def main():
             "logistic_regression",
             "random_forest",
             "knn",
-            "bert",
+            "bert_uncased",
         ],
     )
     args = parser.parse_args()
@@ -182,7 +182,7 @@ def main():
     root = repo_root()
     params = load_params(root)
 
-    if args.model_type == "bert":
+    if args.model_type == "bert_uncased":
         # BERT retains its dedicated training implementation.
         models_dir = resolve(root, params["paths"].get("models", "models"))
         train_bert_model(root, models_dir, params)
