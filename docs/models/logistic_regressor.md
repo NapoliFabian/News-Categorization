@@ -13,11 +13,11 @@ This model is a multi-class text classification model implemented using the Scik
 
 ### Model Description
 
-The model uses Scikit-learn's Logistic Regression algorithm to classify news articles based on their content: through a MultiOutputClassifier, it predicts both the main category and its corresponding subcategory.
+The model uses Scikit-learn's Logistic Regression algorithm to classify news articles based on their textual content. Through a `MultiOutputClassifier`, it predicts both the main category and its corresponding subcategory by fitting a separate classifier for each classification level.
 
-News titles and contents are transformed into numerical features using TF-IDF vectorization, allowing the model to identify relevant patterns in the text and associate them with the appropriate categories.
+News titles and contents are transformed into numerical features using TF-IDF vectorization. Logistic Regression learns weights for these features and uses them to estimate the probability of an article belonging to each category. The class with the highest estimated probability is then selected as the prediction.
 
-This approach enables the automatic classification of news articles at two different levels, providing a structured and hierarchical categorization of the news..
+This approach enables the automatic classification of news articles at two different levels, providing a structured and hierarchical categorization of the news.
 
 - **Developed by:** Napoli Fabian
 - **Model type:** Logistic Regression
@@ -27,30 +27,17 @@ This approach enables the automatic classification of news articles at two diffe
 
 ## Uses
 
-
 ### Direct Use
 
-<!-- This section is for the model use without fine-tuning or plugging into a larger ecosystem/app. -->
+The model is designed to automatically classify English-language news articles into two hierarchical categories: a main category (`category_level_1`) and its corresponding subcategory (`category_level_2`). It uses the article title and content as input, which are transformed into TF-IDF representations before being processed by the classifier. The model is primarily intended for developers, researchers, and organizations working with news content who need to automate the categorization of articles.
 
-The model is designed to automatically classify news articles based on their main category and corresponding subcategory. It can be integrated into a news application through an API, allowing articles to be classified in real time as they are received.
+### Downstream Use
 
-This makes it easier to organize news content and provide users with features such as category-based filtering and personalized news feeds. By automating the classification process, the model helps reduce manual work, improve content organization, and deliver a better user experience.
-
-### Downstream Use [optional]
-
-<!-- This section is for the model use when fine-tuned for a task, or when plugged into a larger ecosystem/app -->
-
-The model can be integrated into a larger news management system through an API, where its predictions can be used by other application components to organize and manage news content.
-
-The predicted categories can support downstream functionalities such as news filtering, content grouping, personalized recommendations, and the delivery of relevant articles based on user's interests. This allows the classification model to act as a component within a broader news platform, rather than as a standalone tool.
+The model can be integrated into news management systems, content aggregation platforms, or other applications requiring structured organization of news articles. Its predictions may support downstream tasks such as content filtering, article grouping, news recommendation, and editorial workflows. These applications, however, require additional integration and validation.
 
 ### Out-of-Scope Use
 
-<!-- This section addresses misuse, malicious use, and uses that the model will not work well for. -->
-
-The model is intended exclusively for news categorization and should not be used for tasks such as fake news detection, sentiment analysis, or assessing the credibility and factual accuracy of news articles.
-
-It should also not be used to make decisions based solely on its predictions, as classification results may not always be accurate. The model is designed to work with English-language news articles and may produce unreliable results when applied to other languages or text domains that differ significantly from its training data.
+The model is specifically designed for news categorization and should not be used for tasks such as fake news detection, sentiment analysis, opinion mining, or assessing the credibility and factual accuracy of articles. Its applicability is limited to English-language news content, and its performance may not generalize to other languages or substantially different text domains. Furthermore, its predictions should not be treated as the sole basis for consequential decisions without appropriate human review.
 
 ## Bias, Risks, and Limitations
 
@@ -106,8 +93,12 @@ http://127.0.0.1:8000/ui
 From the interface, users can enter a news article's title and content, select the model, and submit the text to receive the predicted main category and corresponding subcategory.
 
 Application interface:
-![alt text](image.png)
+<p align="center">
+  <img src="asset/ui_api.png" alt="Overall evaluation results of the Logistic Regression model" width="750">
+  <br>
+  <em>Figure 1 UI Api interface for model usage</em>
 
+</p>
 ## Training Details
 
 ### Training Data
@@ -121,10 +112,6 @@ The dataset contains 10,917 English-language news articles published between Jan
 
 Each article was assigned a category at two hierarchical levels: 17 general categories at Level 1 and 109 more specific categories at Level 2. The annotation process involved examining the articles and their content to identify the most appropriate topic, assigning each article to a single Level 2 category within the taxonomy. The corresponding Level 1 category represents its broader classification.
 
-For model training, the dataset provides the article title and content as textual inputs, together with their corresponding category labels. These two text fields are processed separately using TF-IDF vectorization and subsequently combined to create the feature representation used by the classifier.
-
-The dataset provides a structured foundation for training and evaluating models capable of automatically identifying both the general topic and the more specific subject of a news article.
-
 **Original paper:** [MN-DS: A Multilabeled News Dataset for News Articles Hierarchical Classification](https://arxiv.org/abs/2212.12061)
 
 **Dataset source:** [MN-DS on Zenodo](https://zenodo.org/records/7394851)
@@ -135,14 +122,14 @@ The dataset provides a structured foundation for training and evaluating models 
 <!-- This relates heavily to the Technical Specifications. Content here should link to that section when it is relevant to the training procedure. -->
 
 #### Preprocessing [optional]
-
+cond
 The data preparation process consists of three main steps:
 
 1. **Text Normalization**: News titles and article contents are cleaned by converting text to lowercase, removing HTML tags, URLs, punctuation, and special characters, and normalizing whitespace. Stopword removal and lemmatization are also applied to reduce vocabulary size while retaining the most relevant information for classification.
 
 2. **Train-Test Split**: The dataset is divided into training and test sets using stratified sampling based on category_level_2. This approach helps preserve the distribution of the more specific categories across both sets, while also maintaining the distribution of their corresponding Level 1 categories. A fixed random seed is used to ensure reproducibility.
 
-3. **TF-IDF Vectorization**: Textual features are extracted separately from news titles and article contents using two independent TF-IDF vectorizers. The resulting feature matrices are then concatenated into a single representation, which is passed to the classifier for training and predictio
+3. **TF-IDF Vectorization**: Textual features are extracted separately from news titles and article contents using two independent TF-IDF vectorizers. The resulting feature matrices are then concatenated into a single representation, which is passed to the classifier for training and prediction
 
 #### Training Hyperparameters
 
@@ -185,14 +172,25 @@ The data preparation process consists of three main steps:
 
 The test data comes from the train-test split performed during the preprocessing stage. It consists of a portion of the original dataset that was set aside and not used during model training.
 
-This independent subset is used to evaluate the model's performance on previously unseen news articles, providing an indication of how well it can generalize to new data.
+This set is used to evaluate the model's performance on previously unseen news articles, giving an indication of how well it can generalize to new data.
 
 The test set preserves the original category distribution through stratified sampling based on `category_level_2`.
 
 
-#### Factors
 
-<!-- These are the things the evaluation is disaggregating by, e.g., subpopulations or domains. -->
+## Factors
+
+### Relevant Factors
+
+Several factors may influence the model's classification performance, particularly the semantic and lexical relationships between categories. At the main category level, news topics are generally characterized by relatively distinct vocabularies and terminology. For example, categories such as *Weather*, *Sports*, *Politics*, and *Religion* tend to involve different sets of terms, making them relatively easier to distinguish.
+
+However, classification becomes more challenging at the subcategory level, where a larger number of more specific topics may share common terminology and similar linguistic patterns. As a result, articles belonging to different subcategories may contain overlapping vocabulary, making it more difficult for the model to identify the correct label. This is particularly relevant for the Logistic Regression model, which relies on TF-IDF representations of the article titles and contents.
+
+### Evaluation Factors
+
+The model's evaluation focuses on analyzing classification performance and prediction errors at both the main category and subcategory levels. Confusion matrices and evaluation metrics, including Accuracy, Precision, Recall, and F1-score, are used to examine the model's predictions and identify the categories and subcategories that are more frequently misclassified.
+
+This analysis helps highlight which topics are more difficult to distinguish and provides insights into potential weaknesses of the classification model. The resulting observations can then support the identification of possible improvements to the model and its classification performance. 
 
 The evaluation considers the hierarchical structure of the dataset, which is organized into two classification levels.
 
@@ -277,13 +275,12 @@ This provides a stricter assessment of the model's performance, ensuring that a 
 
 ### Results
 
-The evaluation produced the following results:
 
-| Evaluation Level | Accuracy | Recall | F1-score |
-|---|---:|---:|---:|
-| Level 1 | 0.8608 | 0.8608 | 0.8606 |
-| Level 2 | 0.7610 | 0.7610 | 0.7566 |
-| Joint Exact | 0.7239 | 0.7239 | 0.7442 |
+| Evaluation Level | Accuracy | Macro Recall | Macro F1-score | Weighted F1-score |
+|---|---:|---:|---:|---:|
+| Level 1 | 0.8608 | 0.8613 | 0.8625 | 0.8606 |
+| Level 2 | 0.7610 | 0.7611 | 0.7567 | 0.7566 |
+| Joint Exact | 0.7239 | 0.3344 | 0.3438 | 0.7442 |
 
 
 <p align="center">
@@ -307,17 +304,6 @@ The evaluation produced the following results:
   </tr>
 </table>
 
-
-| Metric / Parameter | Value | Notes / Scope |
-| :--- | :---: | :--- |
-| **Model Type** | `logistic_regression` | Evaluated model |
-| **Articles Evaluated** | `100` | Total test articles (`n_articles`) |
-| **Words Modified** | `1545` | Total typo perturbations (`n_words_modified`) |
-| **Level 1 Consistency** | `0.94` | Main categories consistency |
-| **Level 2 Consistency** | `0.83` | Subcategories consistency |
-| **Joint Consistency** | `0.81` | Both levels consistent simultaneously |
-
-![alt text](Code_Generated_Image.png)
 
 
 #### Summary
@@ -389,7 +375,6 @@ Lacoste, A., Luccioni, A., Schmidt, V., & Dandres, T. (2019). Quantifying the Ca
 
 - **Exact Accuracy (Joint Exact Accuracy):** Measures the percentage of samples for which the model correctly predicts both `category_level_1` and `category_level_2` simultaneously.
 
-- **Consistency:** Measures how often the model produces the same prediction for an original input and a modified version of that input. It is used in behavioral testing to evaluate the model's robustness to input variations.
 
 
 ## Model Card Authors
