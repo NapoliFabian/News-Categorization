@@ -57,8 +57,26 @@ def init_mlflow():
 
 def load_model(model_type, source, root, params):
 
-    experiment = experiment_name(model_type, params)
+    if source not in ("local", "mlflow"):
+        raise ValueError(f"Unknown model source: {source}")
 
+    # 1. Resolve local model path
+    model_path = None
+
+    if source == "local":
+        models_dir = resolve(
+            root,
+            params["paths"].get("models", "models")
+        )
+        model_path = models_dir / f"{model_type}.pkl"
+
+        if not model_path.is_file():
+            raise FileNotFoundError(
+                f"Local model not found: {model_path}"
+            )
+
+    # 2. Find the associated MLflow training run
+    experiment = experiment_name(model_type, params)
     mlflow.set_experiment(experiment)
 
     client = MlflowClient()
@@ -71,22 +89,29 @@ def load_model(model_type, source, root, params):
         max_results=10,
     )
 
+    target_run_name = (
+        "train_bert"
+        if model_type == "bert_uncased"
+        else experiment
+    )
+
     run = next(
-        (r for r in runs if r.data.tags.get("mlflow.runName") == experiment),
+        (
+            r for r in runs
+            if r.data.tags.get("mlflow.runName") == target_run_name
+        ),
         None,
     )
 
     if run is None:
-        raise ValueError(f"No training run found for {model_type}.")
+        raise ValueError(
+            f"No training run found for {model_type}."
+        )
 
+    # 3. Load model from the selected source
     if source == "local":
-
-        models_dir = resolve(root, params["paths"].get("models", "models"))
-        model_path = models_dir / f"{model_type}.pkl"
-
-        with open(model_path, "rb") as file:
+        with model_path.open("rb") as file:
             model = pickle.load(file)
-
     else:
         uri = f"runs:/{run.info.run_id}/model"
         model = mlflow.sklearn.load_model(uri)

@@ -100,10 +100,22 @@ def perturb_article(text: str, seed: int) -> tuple[str, int]:
 # --------------------------------------------------
 
 def predict_articles(model_type: str, titles: list[str], contents: list[str]) -> np.ndarray:
-    return np.asarray([
-        inference.predict_text(title, content, model_type)
-        for title, content in zip(titles, contents)
-    ], dtype=str)
+    if model_type == "bert_uncased":
+        params = inference.load_params()
+        df = pd.DataFrame({
+            "title": [inference.normalize_text(t) for t in titles],
+            "content": [inference.normalize_text(c) for c in contents],
+        })
+        model, _ = inference.load_model(model_type, params)
+        return np.asarray(model.predict(df), dtype=str)
+
+    return np.asarray(
+        [
+            inference.predict_text(title, content, model_type)
+            for title, content in zip(titles, contents)
+        ],
+        dtype=str,
+    )
 
 
 # --------------------------------------------------

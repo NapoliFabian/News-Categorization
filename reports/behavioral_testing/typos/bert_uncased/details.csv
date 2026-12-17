@@ -1,0 +1,101 @@
+true_level_1,original_level_1,typo_level_1,same_level_1,true_level_2,original_level_2,typo_level_2,same_level_2,typo_words_changed
+human interest,8,8,True,people,69,69,True,10
+science and technology,8,8,True,natural science,1,1,True,4
+politics,11,11,True,non-governmental organisation,65,65,True,13
+science and technology,9,9,True,scientific institution,100,33,False,8
+education,5,5,True,teaching and learning,90,90,True,30
+society,14,14,True,family,37,37,True,9
+sport,15,15,True,competition discipline,93,14,False,5
+society,14,14,True,demographics,19,19,True,17
+society,14,14,True,social condition,31,31,True,15
+religion and belief,12,12,True,religious facilities,80,80,True,9
+science and technology,11,11,True,social sciences,71,72,False,33
+lifestyle and leisure,10,10,True,lifestyle,55,55,True,5
+society,14,14,True,social condition,89,89,True,16
+lifestyle and leisure,10,10,True,leisure,54,54,True,25
+politics,11,11,True,fundamental rights,38,38,True,13
+labour,9,9,True,employment legislation,33,33,True,10
+society,14,14,True,mankind,56,56,True,8
+"economy, business and finance",4,4,True,economy,26,26,True,12
+"conflict, war and peace",1,1,True,massacre,59,5,False,6
+science and technology,6,6,True,scientific institution,62,62,True,8
+lifestyle and leisure,10,10,True,exercise and fitness,36,36,True,25
+"conflict, war and peace",1,11,False,armed conflict,68,72,False,14
+sport,15,15,True,disciplinary action in sport,21,21,True,6
+health,7,7,True,healthcare policy,44,44,True,24
+education,5,5,True,school,85,85,True,22
+education,7,7,True,vocational education,44,44,True,25
+"crime, law and justice",2,2,True,law enforcement,48,48,True,8
+science and technology,13,13,True,social sciences,92,92,True,19
+"disaster, accident and emergency incident",11,11,True,emergency planning,73,38,False,19
+"disaster, accident and emergency incident",3,3,True,disaster,20,20,True,7
+education,5,5,True,vocational education,103,103,True,4
+environment,6,6,True,natural resources,62,62,True,18
+"conflict, war and peace",1,1,True,armed conflict,68,68,True,9
+religion and belief,12,12,True,religious text,78,78,True,13
+human interest,8,8,True,people,69,69,True,10
+politics,11,11,True,election,27,27,True,9
+environment,6,6,True,natural resources,62,62,True,13
+society,14,14,True,family,37,37,True,25
+religion and belief,12,12,True,interreligious dialogue,47,47,True,38
+sport,15,15,True,sport organisation,95,95,True,11
+human interest,8,8,True,plant,70,70,True,14
+science and technology,14,5,False,social sciences,92,92,True,67
+religion and belief,12,12,True,religious institutions and state relations,83,82,False,13
+society,14,2,False,social problem,91,52,False,10
+religion and belief,12,12,True,religious leader,47,47,True,17
+weather,16,16,True,weather phenomena,105,105,True,5
+labour,9,9,True,unions,101,101,True,11
+society,14,14,True,values,102,102,True,12
+labour,9,9,True,retirement,84,84,True,12
+"conflict, war and peace",1,1,True,armed conflict,68,68,True,13
+politics,11,11,True,non-governmental organisation,65,65,True,15
+"crime, law and justice",2,2,True,justice,48,48,True,7
+environment,6,6,True,environmental politics,34,34,True,12
+science and technology,13,13,True,scientific standards,88,88,True,10
+labour,9,9,True,retirement,84,84,True,8
+sport,15,15,True,sport event,93,93,True,4
+education,5,5,True,parent organisation,67,85,False,17
+religion and belief,12,12,True,religious facilities,80,80,True,7
+"economy, business and finance",4,4,True,market and exchange,57,57,True,8
+science and technology,13,13,True,scientific institution,86,86,True,6
+society,14,14,True,immigration,45,45,True,5
+education,5,5,True,social learning,85,85,True,17
+science and technology,13,13,True,scientific standards,88,88,True,10
+environment,6,6,True,nature,35,35,True,17
+labour,9,9,True,labour relations,51,51,True,38
+"conflict, war and peace",1,1,True,post-war reconstruction,74,74,True,68
+science and technology,13,13,True,natural science,63,63,True,34
+religion and belief,12,12,True,religious institutions and state relations,79,79,True,6
+"conflict, war and peace",7,7,True,post-war reconstruction,44,44,True,17
+education,5,5,True,teaching and learning,103,103,True,11
+"crime, law and justice",11,11,True,judiciary,38,38,True,16
+education,5,5,True,parent organisation,67,67,True,18
+environment,6,6,True,environmental pollution,35,35,True,5
+science and technology,3,13,False,technology and engineering,29,86,False,15
+weather,16,16,True,weather phenomena,105,105,True,13
+education,5,5,True,vocational education,103,103,True,41
+"crime, law and justice",1,1,True,law enforcement,5,5,True,28
+weather,16,16,True,weather forecast,104,104,True,16
+"conflict, war and peace",7,1,False,act of terror,44,2,False,50
+health,7,7,True,healthcare policy,44,44,True,5
+society,14,14,True,welfare,108,108,True,8
+labour,9,9,True,labour market,50,50,True,9
+society,14,14,True,demographics,19,19,True,19
+human interest,8,8,True,people,69,69,True,13
+politics,11,11,True,political crisis,71,71,True,2
+"crime, law and justice",2,2,True,law,52,52,True,15
+science and technology,13,13,True,social sciences,92,92,True,25
+labour,9,9,True,unions,101,101,True,6
+"conflict, war and peace",1,1,True,peace process,68,68,True,14
+"economy, business and finance",4,4,True,market and exchange,57,57,True,22
+religion and belief,12,12,True,religious leader,82,82,True,6
+"disaster, accident and emergency incident",4,4,True,emergency response,62,62,True,27
+environment,6,6,True,environmental pollution,35,35,True,17
+religion and belief,5,5,True,religious belief,78,78,True,12
+society,14,14,True,welfare,108,108,True,8
+politics,4,11,False,government policy,26,40,False,8
+human interest,8,8,True,anniversary,4,4,True,12
+environment,6,6,True,environmental pollution,35,35,True,19
+lifestyle and leisure,0,0,True,leisure,6,6,True,12
+lifestyle and leisure,10,10,True,exercise and fitness,36,36,True,18

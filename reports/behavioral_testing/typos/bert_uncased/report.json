@@ -1,0 +1,16 @@
+{
+    "model_type": "bert_uncased",
+    "n_articles": 100,
+    "n_words_modified": 1545,
+    "level_1_consistency": 0.94,
+    "level_2_consistency": 0.88,
+    "joint_consistency": 0.87,
+    "original_category_level_1_accuracy": 0.0,
+    "original_category_level_1_f1_weighted": 0.0,
+    "typo_category_level_1_accuracy": 0.0,
+    "typo_category_level_1_f1_weighted": 0.0,
+    "original_category_level_2_accuracy": 0.0,
+    "original_category_level_2_f1_weighted": 0.0,
+    "typo_category_level_2_accuracy": 0.0,
+    "typo_category_level_2_f1_weighted": 0.0
+}

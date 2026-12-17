@@ -153,11 +153,14 @@ def train_classical_model(model_type, root, params):
             pickle.dump(model, file)
 
         # Log trained model
-        mlflow.sklearn.log_model(
+        """mlflow.sklearn.log_model(
             sk_model=model,
             name="model",
-            skops_trusted_types=["sklearn.tree._tree.Tree"], # for error on loggin decision tree
-        )
+            skops_trusted_types=[
+                "sklearn.tree._tree.Tree",
+                "scipy.sparse._csr.csr_matrix"
+            ]
+        )"""
 
         print(f"Model saved to: {model_path}")
         print(f"MLflow experiment: {experiment_name}")

@@ -3,8 +3,8 @@ import pickle
 from unittest.mock import patch
 
 import matplotlib
+import mlflow
 import numpy as np
-import pandas as pd
 import pytest
 import yaml
 from scipy import sparse
@@ -78,6 +78,17 @@ def project_env(tmp_path):
     return tmp_path, params
 
 
+@pytest.fixture
+def isolated_mlflow(tmp_path, monkeypatch):
+    """Point MLflow tracking to a temporary local SQLite database."""
+    db_path = tmp_path / "mlflow.db"
+    tracking_uri = f"sqlite:///{db_path.as_posix()}"
+
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", tracking_uri)
+    mlflow.set_tracking_uri(tracking_uri)
+    return tracking_uri
+
+
 # ============================================================
 # Paths & Model Loading
 # ============================================================
@@ -98,15 +109,20 @@ def test_repo_root_and_resolve(tmp_path):
     assert evaluate.resolve(root, abs_path) == abs_path
 
 
-def test_load_model_local(project_env):
-    """Test loading a local model and FileNotFoundError when missing."""
+def test_load_model_local(project_env, isolated_mlflow):
+    """Test loading a local model associated with a finished MLflow run and errors when missing."""
     root, params = project_env
+    exp_name = evaluate.experiment_name("logistic_regression", params)
+    exp_id = mlflow.create_experiment(exp_name)
+
+    with mlflow.start_run(experiment_id=exp_id, run_name=exp_name) as run:
+        expected_run_id = run.info.run_id
 
     model, run_id = evaluate.load_model("logistic_regression", "local", root, params)
     assert isinstance(model, DummyClassifier)
-    assert run_id is None
+    assert run_id == expected_run_id
 
-    with pytest.raises(FileNotFoundError, match="Model not found"):
+    with pytest.raises(FileNotFoundError):
         evaluate.load_model("random_forest", "local", root, params)
 
 
@@ -140,9 +156,12 @@ def test_joint_metrics():
 def test_run_evaluation_output_paths(project_env):
     """Test that evaluation reads from configured paths and writes all expected report files."""
     root, params = project_env
+    with open(root / "models" / "logistic_regression.pkl", "rb") as file:
+        model = pickle.load(file)
 
     with (
         patch.object(evaluate, "init_mlflow"),
+        patch.object(evaluate, "load_model", return_value=(model, "test-run-id")),
         patch.object(evaluate, "log_evaluation"),
     ):
         evaluate.run_evaluation("logistic_regression", "local", root, params)
@@ -160,11 +179,9 @@ def test_run_evaluation_invalid_prediction_shape(project_env):
     root, params = project_env
     bad_model = DummyClassifier([0, 1, 0, 1])
 
-    with open(root / "models" / "logistic_regression.pkl", "wb") as file:
-        pickle.dump(bad_model, file)
-
     with (
         patch.object(evaluate, "init_mlflow"),
+        patch.object(evaluate, "load_model", return_value=(bad_model, "test-run-id")),
         pytest.raises(ValueError, match=r"Expected predictions \(4, 2\), got \(4,\)"),
     ):
         evaluate.run_evaluation("logistic_regression", "local", root, params)

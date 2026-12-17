@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import yaml
 from scipy.sparse import hstack
 
@@ -16,6 +17,7 @@ SUPPORTED_MODELS = {
     "logistic_regression",
     "random_forest",
     "knn",
+    "bert_uncased",
 }
 
 
@@ -23,20 +25,46 @@ SUPPORTED_MODELS = {
 # CONFIGURATION
 # --------------------------------------------------
 
-def load_params() -> dict:
-    params_path = ROOT / "params.yaml"
-
-    with params_path.open(encoding="utf-8") as file:
+def load_params(params_file=ROOT / "params.yaml"):
+    with Path(params_file).open(encoding="utf-8") as file:
         return yaml.safe_load(file) or {}
 
 
-def resolve_path(path: str) -> Path:
+def resolve_path(path):
     path = Path(path)
+    return path if path.is_absolute() else ROOT / path
 
-    if not path.is_absolute():
-        path = ROOT / path
 
-    return path
+def get_models_dir(params):
+    return resolve_path(
+        params.get("paths", {}).get("models", "models")
+    )
+
+
+def get_bert_dir(params):
+    paths = params.get("paths", {})
+    bert_cfg = params.get("training", {}).get("bert", {})
+
+    configured_path = (
+        bert_cfg.get("model_dir")
+        or bert_cfg.get("artifact_dir")
+        or paths.get("bert_model")
+    )
+
+    if configured_path:
+        return resolve_path(configured_path)
+
+    models_dir = get_models_dir(params)
+
+    candidates = [
+        models_dir / "bert_uncased",
+        models_dir / "bert-uncased",
+    ]
+
+    return next(
+        (path for path in candidates if path.is_dir()),
+        candidates[0],
+    )
 
 
 # --------------------------------------------------
@@ -44,40 +72,11 @@ def resolve_path(path: str) -> Path:
 # --------------------------------------------------
 
 def normalize_text(text: str) -> str:
-    """
-    Apply the same normalization used during training.
-
-    - Lowercase
-    - HTML unescape
-    - HTML tag removal
-    - URL removal
-    - Special character removal
-    - Whitespace normalization
-
-    Numbers are preserved.
-    No stopword removal.
-    No lemmatization.
-    """
-
     text = html.unescape(str(text or ""))
-
-    # Remove HTML tags
     text = re.sub(r"<[^>]+>", " ", text)
-
-    # Remove URLs
-    text = re.sub(
-        r"https?://\S+|www\.\S+",
-        " ",
-        text
-    )
-
-    # Lowercase
+    text = re.sub(r"https?://\S+|www\.\S+", " ", text)
     text = text.lower()
-
-    # Remove punctuation and special characters
     text = re.sub(r"[^a-z0-9\s]", " ", text)
-
-    # Normalize whitespace
     text = re.sub(r"\s+", " ", text).strip()
 
     return text
@@ -88,31 +87,51 @@ def normalize_text(text: str) -> str:
 # --------------------------------------------------
 
 def load_model(model_type: str, params: dict):
-    models_dir = resolve_path(
-        params.get("paths", {}).get("models", "models")
-    )
-
+    models_dir = get_models_dir(params)
     model_path = models_dir / f"{model_type}.pkl"
 
-    if not model_path.exists():
-        raise FileNotFoundError(
-            f"Model not found: {model_path}"
-        )
+    if not model_path.is_file():
+        raise FileNotFoundError(f"Model not found: {model_path}")
 
     with model_path.open("rb") as file:
-        return pickle.load(file)
+        model = pickle.load(file)
+
+    bert_dir = None
+
+    if model_type == "bert_uncased":
+        bert_dir = get_bert_dir(params)
+
+        # Use the artifact directory defined in params.yaml.
+        if hasattr(model, "artifact_dir"):
+            model.artifact_dir = bert_dir
+
+    return model, bert_dir
 
 
 def load_vectorizers(params: dict):
     paths = params.get("paths", {})
 
+    vectorizers_dir = resolve_path(
+        paths.get("vectorizers", "models/vectorizers")
+    )
+
     title_path = resolve_path(
-        paths["title_vectorizer"]
+        paths.get(
+            "title_vectorizer",
+            vectorizers_dir / "title_tfidf.pkl",
+        )
     )
 
     content_path = resolve_path(
-        paths["content_vectorizer"]
+        paths.get(
+            "content_vectorizer",
+            vectorizers_dir / "content_tfidf.pkl",
+        )
     )
+
+    for path in (title_path, content_path):
+        if not path.is_file():
+            raise FileNotFoundError(f"Vectorizer not found: {path}")
 
     with title_path.open("rb") as file:
         title_vectorizer = pickle.load(file)
@@ -123,12 +142,26 @@ def load_vectorizers(params: dict):
     return title_vectorizer, content_vectorizer
 
 
-def load_label_mappings(params: dict) -> dict:
+def load_label_mappings(
+    params: dict,
+    model_type: str | None = None,
+    bert_dir: Path | None = None,
+):
+    models_dir = get_models_dir(params)
+
     mapping_path = resolve_path(
-        params["paths"]["label_mappings"]
+        params.get("paths", {}).get(
+            "label_mappings",
+            models_dir / "label_mappings.json"
+        )
     )
 
-    with mapping_path.open(encoding="utf-8") as file:
+    if not mapping_path.is_file():
+        raise FileNotFoundError(
+            f"Label mappings not found: {mapping_path}"
+        )
+
+    with mapping_path.open("r", encoding="utf-8") as file:
         return json.load(file)
 
 
@@ -137,36 +170,33 @@ def load_label_mappings(params: dict) -> dict:
 # --------------------------------------------------
 
 def decode_prediction(prediction, mappings: dict):
-    """
-    Convert encoded predictions into original category labels.
-    """
+    prediction = np.asarray(prediction).reshape(-1)
+
+    if len(prediction) != 2:
+        raise ValueError(
+            f"Expected two predictions, received: {prediction}"
+        )
 
     level_1_id = int(prediction[0])
     level_2_id = int(prediction[1])
 
-    mapping_l1 = mappings["category_level_1"]
-    mapping_l2 = mappings["category_level_2"]
-
-    id_to_label_l1 = {
+    mapping_l1 = {
         int(value): label
-        for label, value in mapping_l1.items()
+        for label, value in mappings["category_level_1"].items()
     }
 
-    id_to_label_l2 = {
+    mapping_l2 = {
         int(value): label
-        for label, value in mapping_l2.items()
+        for label, value in mappings["category_level_2"].items()
     }
 
     try:
-        label_l1 = id_to_label_l1[level_1_id]
-        label_l2 = id_to_label_l2[level_2_id]
+        return mapping_l1[level_1_id], mapping_l2[level_2_id]
 
     except KeyError as error:
         raise ValueError(
             f"Unknown encoded class: {error}"
         ) from error
-
-    return label_l1, label_l2
 
 
 # --------------------------------------------------
@@ -176,7 +206,8 @@ def decode_prediction(prediction, mappings: dict):
 def predict_text(
     title: str,
     content: str,
-    model_type: str
+    model_type: str,
+    params: dict | None = None,
 ) -> tuple[str, str]:
 
     if model_type not in SUPPORTED_MODELS:
@@ -185,41 +216,42 @@ def predict_text(
             f"Choose one of: {sorted(SUPPORTED_MODELS)}"
         )
 
-    params = load_params()
+    params = params or load_params()
 
-    # Load artifacts
-    model = load_model(model_type, params)
+    model, bert_dir = load_model(model_type, params)
 
-    title_vectorizer, content_vectorizer = load_vectorizers(
-        params
-    )
-
-    mappings = load_label_mappings(params)
-
-    # Normalize input fields
+    # Normalize input fields.
     title = normalize_text(title)
     content = normalize_text(content)
 
-    # Transform title and content independently
-    title_features = title_vectorizer.transform([title])
-    content_features = content_vectorizer.transform([content])
+    # BERT receives the original text fields as a DataFrame.
+    if model_type == "bert_uncased":
+        model_input = pd.DataFrame({
+            "title": [title],
+            "content": [content],
+        })
 
-    # Concatenate features in the same order used during training
-    model_input = hstack(
-        [title_features, content_features],
-        format="csr"
+    # Classical models receive TF-IDF features.
+    else:
+        title_vectorizer, content_vectorizer = load_vectorizers(params)
+
+        title_features = title_vectorizer.transform([title])
+        content_features = content_vectorizer.transform([content])
+
+        model_input = hstack(
+            [title_features, content_features],
+            format="csr",
+        )
+
+    prediction = np.asarray(model.predict(model_input))[0]
+
+    mappings = load_label_mappings(
+        params,
+        model_type,
+        bert_dir,
     )
 
-    # Predict both hierarchical levels
-    prediction = np.asarray(
-        model.predict(model_input)
-    )[0]
-
-    # Decode original category labels
-    return decode_prediction(
-        prediction,
-        mappings
-    )
+    return decode_prediction(prediction, mappings)
 
 
 # --------------------------------------------------
@@ -227,7 +259,6 @@ def predict_text(
 # --------------------------------------------------
 
 def main():
-
     parser = argparse.ArgumentParser(
         description="News hierarchical classification inference"
     )
@@ -235,26 +266,31 @@ def main():
     parser.add_argument(
         "--model-type",
         required=True,
-        choices=sorted(SUPPORTED_MODELS)
+        choices=sorted(SUPPORTED_MODELS),
     )
 
     parser.add_argument(
         "--title",
         default="",
-        help="News article title"
+        help="News article title",
     )
 
     parser.add_argument(
         "--content",
         default=None,
-        help="News article content"
+        help="News article content",
     )
 
-    # Backward compatibility: --text is interpreted as content.
     parser.add_argument(
         "--text",
         default=None,
-        help=argparse.SUPPRESS
+        help=argparse.SUPPRESS,
+    )
+
+    parser.add_argument(
+        "--params-file",
+        default=ROOT / "params.yaml",
+        help="Path to params.yaml",
     )
 
     args = parser.parse_args()
@@ -264,10 +300,13 @@ def main():
     if content is None:
         parser.error("Provide either --content or --text.")
 
+    params = load_params(args.params_file)
+
     level_1, level_2 = predict_text(
         title=args.title,
         content=content,
-        model_type=args.model_type
+        model_type=args.model_type,
+        params=params,
     )
 
     print("\n" + "=" * 50)

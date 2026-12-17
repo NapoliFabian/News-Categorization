@@ -3,7 +3,6 @@
 import importlib.util
 import json
 import pickle
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -51,7 +50,7 @@ def label_mappings():
 # CONFIGURATION
 # --------------------------------------------------
 
-def test_load_params(tmp_path, monkeypatch):
+def test_load_params(tmp_path):
     params_file = tmp_path / "params.yaml"
 
     params_file.write_text(
@@ -59,9 +58,7 @@ def test_load_params(tmp_path, monkeypatch):
         encoding="utf-8",
     )
 
-    monkeypatch.setattr(inference, "ROOT", tmp_path)
-
-    assert inference.load_params() == {
+    assert inference.load_params(params_file) == {
         "paths": {"models": "models"}
     }
 
@@ -128,12 +125,13 @@ def test_load_model(tmp_path):
     with (models_dir / "knn.pkl").open("wb") as file:
         pickle.dump(model, file)
 
-    result = inference.load_model(
+    loaded_model, bert_dir = inference.load_model(
         "knn",
         {"paths": {"models": str(models_dir)}},
     )
 
-    assert result == model
+    assert loaded_model == model
+    assert bert_dir is None
 
 
 def test_load_model_missing(tmp_path):
@@ -181,11 +179,14 @@ def test_load_label_mappings(tmp_path):
         encoding="utf-8",
     )
 
-    result = inference.load_label_mappings({
-        "paths": {
-            "label_mappings": str(mapping_path)
-        }
-    })
+    result = inference.load_label_mappings(
+        {
+            "paths": {
+                "label_mappings": str(mapping_path)
+            }
+        },
+        model_type="knn",
+    )
 
     assert result == mappings
 
@@ -248,13 +249,13 @@ def test_predict_text(monkeypatch, label_mappings):
     monkeypatch.setattr(
         inference,
         "load_params",
-        lambda: {},
+        lambda params_file=None: {},
     )
 
     monkeypatch.setattr(
         inference,
         "load_model",
-        lambda model_type, params: model,
+        lambda model_type, params: (model, None),
     )
 
     monkeypatch.setattr(
@@ -269,7 +270,7 @@ def test_predict_text(monkeypatch, label_mappings):
     monkeypatch.setattr(
         inference,
         "load_label_mappings",
-        lambda params: label_mappings,
+        lambda params, model_type, bert_dir=None: label_mappings,
     )
 
     result = inference.predict_text(
